@@ -26,9 +26,11 @@ Placeholders used in this guide:
 > Run the `podman-compose` commands in one of these two ways:
 >
 > - In `<install-dir>/oci`: copy the commands as they are.
->   There, `podman-compose` reads `compose.yaml` and `.env` with no `-f` flag.
-> - In another directory: add `-f <install-dir>/oci/compose.yaml` after `podman-compose`.
->   `podman-compose` reads `.env` in the directory of `compose.yaml`.
+>   The commands name both compose files with `-f compose.base.yaml -f compose.prod.yaml`.
+> - In another directory: replace `-f compose.base.yaml -f compose.prod.yaml` with `-f <install-dir>/oci/compose.base.yaml -f <install-dir>/oci/compose.prod.yaml`.
+>   `podman-compose` reads `.env` in the directory of `compose.base.yaml`.
+>
+> A bare `podman-compose` (no `-f`) finds no compose file and stops. This is intentional: it prevents an accidental start of the production stack.
 
 Run all steps as `<user>`.
 
@@ -75,14 +77,14 @@ First do [PREREQUISITES.md](PREREQUISITES.md).
    HTTP_PROXY=... \
    HTTPS_PROXY=... \
    NO_PROXY=localhost,127.0.0.1 \
-   podman-compose build
+   podman-compose -f compose.base.yaml -f compose.prod.yaml build
    # Start only db, and wait until it is ready.
-   podman-compose up -d db
-   until podman-compose exec db pg_isready -h 127.0.0.1 -U <POSTGRES_USER> -d <POSTGRES_DB>; do sleep 2; done
+   podman-compose -f compose.base.yaml -f compose.prod.yaml up -d db
+   until podman-compose -f compose.base.yaml -f compose.prod.yaml exec db pg_isready -h 127.0.0.1 -U <POSTGRES_USER> -d <POSTGRES_DB>; do sleep 2; done
    # Apply the migrations in a one-off `backend` container.
-   podman-compose run --rm --no-deps backend sh -c 'python manage.py migrate --noinput && python manage.py createinitialrevisions'
+   podman-compose -f compose.base.yaml -f compose.prod.yaml run --rm --no-deps backend sh -c 'python manage.py migrate --noinput && python manage.py createinitialrevisions'
    # Start all services.
-   podman-compose up -d
+   podman-compose -f compose.base.yaml -f compose.prod.yaml up -d
    ```
 
 4. Check `web`, then the site through the reverse proxy (see ["Reverse proxy" in PREREQUISITES.md](PREREQUISITES.md#reverse-proxy)):
@@ -102,7 +104,7 @@ Add these lines to the crontab (`crontab -e`):
 ```cron
 XDG_RUNTIME_DIR=<runtime-dir>
 PATH=<podman-compose-dir>:/usr/bin:/bin
-@reboot cd <install-dir>/oci && podman-compose up -d >> <HOST_LOG_DIR>/boot.log 2>&1
+@reboot cd <install-dir>/oci && podman-compose -f compose.base.yaml -f compose.prod.yaml up -d >> <HOST_LOG_DIR>/boot.log 2>&1
 ```
 
 - Cron does not set `XDG_RUNTIME_DIR`, and its `PATH` is short.
@@ -117,7 +119,7 @@ Host cron must call it in the running `backend` container.
 Add this line to the crontab (`crontab -e`), below the `XDG_RUNTIME_DIR` line of [Start at boot](#start-at-boot):
 
 ```cron
-0 1 * * * cd <install-dir>/oci && podman-compose exec -T backend python manage.py prepare_report_data >> <HOST_LOG_DIR>/report.log 2>&1
+0 1 * * * cd <install-dir>/oci && podman-compose -f compose.base.yaml -f compose.prod.yaml exec -T backend python manage.py prepare_report_data >> <HOST_LOG_DIR>/report.log 2>&1
 ```
 
 - Cron uses the time zone of the host.
@@ -128,7 +130,7 @@ Add this line to the crontab (`crontab -e`), below the `XDG_RUNTIME_DIR` line of
 To run the report now, or to read the log of the last run:
 
 ```bash
-podman-compose exec -T backend python manage.py prepare_report_data  # run the report now (-T: no terminal)
+podman-compose -f compose.base.yaml -f compose.prod.yaml exec -T backend python manage.py prepare_report_data  # run the report now (-T: no terminal)
 tail -n 50 <HOST_LOG_DIR>/report_preparation.log                     # read the last run
 ```
 
@@ -158,15 +160,15 @@ Test the release on a test host first.
    HTTP_PROXY=... \
    HTTPS_PROXY=... \
    NO_PROXY=localhost,127.0.0.1 \
-   podman-compose build
+   podman-compose -f compose.base.yaml -f compose.prod.yaml build
    ```
 
 4. Stop `web` and `backend`, apply the migrations, then start the stack with the new images:
 
    ```bash
-   podman-compose stop web backend
-   podman-compose run --rm --no-deps backend sh -c 'python manage.py migrate --noinput && python manage.py createinitialrevisions'
-   podman-compose up -d --force-recreate
+   podman-compose -f compose.base.yaml -f compose.prod.yaml stop web backend
+   podman-compose -f compose.base.yaml -f compose.prod.yaml run --rm --no-deps backend sh -c 'python manage.py migrate --noinput && python manage.py createinitialrevisions'
+   podman-compose -f compose.base.yaml -f compose.prod.yaml up -d --force-recreate
    ```
 
 If the build fails, the old containers keep running.
@@ -180,23 +182,23 @@ If the migration fails, the stack stays down.
 ```bash
 mkdir -p <install-dir>/backups
 # -T: no pseudo-TTY, which would turn the line endings of the backup file into CRLF.
-podman-compose exec -T db pg_dumpall -U postgres | gzip > <install-dir>/backups/$(date +%F).pgsql.gz
+podman-compose -f compose.base.yaml -f compose.prod.yaml exec -T db pg_dumpall -U postgres | gzip > <install-dir>/backups/$(date +%F).pgsql.gz
 ```
 
 ### Restore
 
 ```bash
-podman-compose down
+podman-compose -f compose.base.yaml -f compose.prod.yaml down
 podman volume rm freezeman_pgdata     # deletes the current database
-podman-compose up -d db
-until podman-compose exec db pg_isready -h 127.0.0.1 -U <POSTGRES_USER> -d <POSTGRES_DB>; do sleep 2; done
+podman-compose -f compose.base.yaml -f compose.prod.yaml up -d db
+until podman-compose -f compose.base.yaml -f compose.prod.yaml exec db pg_isready -h 127.0.0.1 -U <POSTGRES_USER> -d <POSTGRES_DB>; do sleep 2; done
 # -d postgres: psql must start in another database than fms, because the script runs \connect fms.
-gunzip -c <install-dir>/backups/<YYYY-MM-DD>.pgsql.gz | podman-compose exec -T db psql -U postgres -d postgres
+gunzip -c <install-dir>/backups/<YYYY-MM-DD>.pgsql.gz | podman-compose -f compose.base.yaml -f compose.prod.yaml exec -T db psql -U postgres -d postgres
 # The backup file sets the password of admin at backup time. Set the password of .env again.
-podman-compose exec db psql -U postgres -d postgres -c "ALTER ROLE <POSTGRES_USER> PASSWORD '<POSTGRES_PASSWORD>'"
+podman-compose -f compose.base.yaml -f compose.prod.yaml exec db psql -U postgres -d postgres -c "ALTER ROLE <POSTGRES_USER> PASSWORD '<POSTGRES_PASSWORD>'"
 # Apply the migrations that the backup does not have, while only db runs.
-podman-compose run --rm --no-deps backend sh -c 'python manage.py migrate --noinput && python manage.py createinitialrevisions'
-podman-compose up -d
+podman-compose -f compose.base.yaml -f compose.prod.yaml run --rm --no-deps backend sh -c 'python manage.py migrate --noinput && python manage.py createinitialrevisions'
+podman-compose -f compose.base.yaml -f compose.prod.yaml up -d
 ```
 
 ## Keep the base images up to date
@@ -219,16 +221,16 @@ How to update (on each host, QC first, prod after QC works):
    HTTP_PROXY=... \
    HTTPS_PROXY=... \
    NO_PROXY=localhost,127.0.0.1 \
-   podman-compose build --pull --no-cache
+   podman-compose -f compose.base.yaml -f compose.prod.yaml build --pull --no-cache
    ```
 
-2. Recreate the containers: `podman-compose up -d --force-recreate`.
+2. Recreate the containers: `podman-compose -f compose.base.yaml -f compose.prod.yaml up -d --force-recreate`.
 3. Check the versions, and write them in the deployment notes:
 
    ```bash
-   podman-compose exec backend python --version
-   podman-compose exec web nginx -v
-   podman-compose exec db postgres --version
+   podman-compose -f compose.base.yaml -f compose.prod.yaml exec backend python --version
+   podman-compose -f compose.base.yaml -f compose.prod.yaml exec web nginx -v
+   podman-compose -f compose.base.yaml -f compose.prod.yaml exec db postgres --version
    ```
 
 ## Logs
@@ -241,7 +243,7 @@ All logs are in `HOST_LOG_DIR` of `.env` (see step 2 of [Quick start](#quick-sta
 - `report.log` and `report_preparation.log`: the daily report (see [Daily report](#daily-report)).
 
 ```bash
-podman-compose logs -f backend          # follow the backend log through podman
+podman-compose -f compose.base.yaml -f compose.prod.yaml logs -f backend          # follow the backend log through podman
 tail -f <HOST_LOG_DIR>/backend.log      # the same log, read from the host file (works after `down`)
 tail -f <HOST_LOG_DIR>/fms.log          # the Django log
 ```
@@ -294,7 +296,7 @@ tail -f <HOST_LOG_DIR>/fms.log          # the Django log
        ```bash
        pg_dumpall -U postgres | gzip > fms_old.pgsql.gz   # on the old PostgreSQL server
        # -d postgres: psql must start in another database than fms, because the script runs \connect fms.
-       gunzip -c fms_old.pgsql.gz | podman-compose exec -T db psql -U postgres -d postgres
+       gunzip -c fms_old.pgsql.gz | podman-compose -f compose.base.yaml -f compose.prod.yaml exec -T db psql -U postgres -d postgres
        ```
 
     4. In the reverse proxy, replace the old `location` blocks (`/`, `/static/`, `/media/`, `/api/`) with the `location /` block of ["Reverse proxy" in PREREQUISITES.md](PREREQUISITES.md#reverse-proxy).
@@ -314,5 +316,5 @@ They then apply only to that command:
 HTTP_PROXY=... \
 HTTPS_PROXY=... \
 NO_PROXY=localhost,127.0.0.1 \
-podman-compose build # or pull
+podman-compose -f compose.base.yaml -f compose.prod.yaml build # or pull
 ```

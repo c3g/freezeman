@@ -1,20 +1,22 @@
-# # FreezeMan production-like stack
+# # FreezeMan base stack
 #
-# This file starts the services of FreezeMan: the database, Django and nginx.
+# This file holds the services of FreezeMan: the database, Django and nginx. It is the base of
+# both stacks. Do not use it alone: always add an override file after it. The file name is not
+# `compose.yaml`, so a bare `podman-compose` finds no file and does not start a stack by accident.
 # Run `podman-compose` from this directory.
 #
 #   cd oci && cp .env.prod.example .env   # then edit .env (development: .env.dev.example)
-#   podman-compose build
-#   podman-compose up -d
+#   podman-compose -f compose.base.yaml -f compose.prod.yaml build
+#   podman-compose -f compose.base.yaml -f compose.prod.yaml up -d
 #
 # The default services include "web" (container nginx). The host nginx (HTTPS) passes the requests to
 # 127.0.0.1:${HOST_HTTP_PORT} (see PREREQUISITES.md, "Reverse proxy").
 #
-# Development: see compose.dev.yaml and DEVELOPMENT.md.
+# Development: `-f compose.base.yaml -f compose.dev.yaml` (see compose.dev.yaml and DEVELOPMENT.md).
 #
 # After rebuilding images or editing .env, apply with
-#   podman-compose up -d --force-recreate
-# (plain `up -d` only recreates containers when this file's resolved config changes).
+#   podman-compose -f compose.base.yaml -f compose.prod.yaml up -d --force-recreate
+# (plain `up -d` only recreates containers when the resolved config changes).
 
 # Name the project. `name` is the prefix of the container, network and volume names (for example
 # `freezeman_pgdata`).
@@ -155,7 +157,7 @@ services:
   # the container network. The port is not published. Only `web` connects to it.
   #
   # Migrations are manual. Stop `web` and `backend`, start only `db`, then run
-  #   podman-compose run --rm --no-deps backend sh -c 'python manage.py migrate --noinput && python manage.py createinitialrevisions'
+  #   podman-compose -f compose.base.yaml -f compose.prod.yaml run --rm --no-deps backend sh -c 'python manage.py migrate --noinput && python manage.py createinitialrevisions'
   # (a one-off container of this service, with the same image and settings). See DEPLOYMENT.md.
   backend:
     image: localhost/freezeman-backend:${FMS_IMAGE_TAG:-latest}

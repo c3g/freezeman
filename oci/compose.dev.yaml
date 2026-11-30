@@ -1,12 +1,12 @@
 # # FreezeMan development override
 #
-# This file changes compose.yaml for development. It adds one idle "dev" container with Python 3.14
+# This file changes compose.base.yaml for development. It adds one idle "dev" container with Python 3.14
 # (venv) and Node 24, and the source bind-mounted from the host. It starts no server. Enter it and
 # start runserver, npm start and migrate by hand. Works with podman-compose on any OS (on
 # macOS/Windows inside `podman machine`).
 #
-#   podman-compose -f compose.yaml -f compose.dev.yaml up -d
-#   podman-compose -f compose.yaml -f compose.dev.yaml exec dev bash
+#   podman-compose -f compose.base.yaml -f compose.dev.yaml up -d
+#   podman-compose -f compose.base.yaml -f compose.dev.yaml exec dev bash
 #
 # Frontend: http://localhost:9000   Backend: http://localhost:8000
 
@@ -16,7 +16,7 @@ services:
     environment:
       FMS_DB_CREATEDB: "true"
 
-    # Compose replaces `command` of compose.yaml, so the log_timezone and hba_file flags are repeated.
+    # Compose replaces `command` of compose.base.yaml, so the log_timezone and hba_file flags are repeated.
     # max_locks_per_transaction: pytest-xdist workers migrate their test databases at the same
     # time, and migration 0055 changes 46 primary keys in one transaction. The default shared lock
     # table (64 × max_connections) is too small and PostgreSQL stops with "out of shared memory".
@@ -41,11 +41,11 @@ services:
       dockerfile: oci/Containerfile
       target: dev
       args:
-        # Path of the project in the container (x-build-root of compose.yaml).
+        # Path of the project in the container (x-build-root of compose.base.yaml).
         CONTAINER_FMS_ROOT: ${CONTAINER_FMS_ROOT:-/workspace/freezeman}
 
     # No env_file, so the HOST_* settings of .env never reach the container. The Django settings
-    # repeat x-django-env of compose.yaml (YAML anchors do not cross files).
+    # repeat x-django-env of compose.base.yaml (YAML anchors do not cross files).
     # No FMS_RUN_INFO_PATH and similar: the Django defaults are in the repository mount.
     environment:
       FMS_ENV: LOCAL
@@ -57,7 +57,7 @@ services:
       # Django writes fms.log in the mount of HOST_LOG_DIR below.
       FMS_LOG_DIR: /var/log/fms
       # A key with no value passes the value of .env, and leaves the variable unset if .env has
-      # none (see x-django-env in compose.yaml).
+      # none (see x-django-env in compose.base.yaml).
       FMS_EMAIL_HOST:
       FMS_EMAIL_PORT:
       FMS_EMAIL_FROM:

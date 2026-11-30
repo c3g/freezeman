@@ -8,10 +8,11 @@ For the clone and the submodules, see ["Installation" in ../README.md](../README
 > Run the `podman-compose` commands in one of these two ways:
 >
 > - In `<install-dir>/oci`: copy the commands as they are.
->   The development commands name both compose files with `-f compose.yaml -f compose.dev.yaml`.
-> - In another directory: replace `-f compose.yaml -f compose.dev.yaml` with `-f <install-dir>/oci/compose.yaml -f <install-dir>/oci/compose.dev.yaml`.
+>   The development commands name both compose files with `-f compose.base.yaml -f compose.dev.yaml`.
+> - In another directory: replace `-f compose.base.yaml -f compose.dev.yaml` with `-f <install-dir>/oci/compose.base.yaml -f <install-dir>/oci/compose.dev.yaml`.
 >
-> In both ways, `podman-compose` reads `.env` in the directory of `compose.yaml`.
+> In both ways, `podman-compose` reads `.env` in the directory of `compose.base.yaml`.
+> A bare `podman-compose` (no `-f`) finds no compose file and stops. This is intentional: it prevents an accidental start of the production stack.
 
 Contents:
 
@@ -56,16 +57,16 @@ If the path is relative or the directory does not exist, the containers fail wit
 
 ```bash
 # Start the stack.
-podman-compose -f compose.yaml -f compose.dev.yaml up -d
+podman-compose -f compose.base.yaml -f compose.dev.yaml up -d
 # Enter the `dev` container.
-podman-compose -f compose.yaml -f compose.dev.yaml exec dev bash
+podman-compose -f compose.base.yaml -f compose.dev.yaml exec dev bash
 # The `dev` shell starts in `$CONTAINER_FMS_ROOT`.
 ```
 
-- After a change to `.env`, run `podman-compose -f compose.yaml -f compose.dev.yaml up -d` again.
+- After a change to `.env`, run `podman-compose -f compose.base.yaml -f compose.dev.yaml up -d` again.
   It removes all containers of the stack and recreates them.
 - The data in the volumes stays.
-- To stop the development stack: `podman-compose -f compose.yaml -f compose.dev.yaml down`.
+- To stop the development stack: `podman-compose -f compose.base.yaml -f compose.dev.yaml down`.
 
 ### dev container
 
@@ -75,14 +76,14 @@ The `dev` image has the packages of `backend/requirements.txt` in a virtual envi
 To add a package to the backend, add it to `backend/requirements.txt`, then run on the host:
 
 ```bash
-podman-compose -f compose.yaml -f compose.dev.yaml build dev
-podman-compose -f compose.yaml -f compose.dev.yaml up -d dev
+podman-compose -f compose.base.yaml -f compose.dev.yaml build dev
+podman-compose -f compose.base.yaml -f compose.dev.yaml up -d dev
 ```
 
 ### db container
 
 `postgres` is the superuser of the database.
-It works only through the Unix socket in the `db` container (`podman-compose -f compose.yaml -f compose.dev.yaml exec db ...`).
+It works only through the Unix socket in the `db` container (`podman-compose -f compose.base.yaml -f compose.dev.yaml exec db ...`).
 Django and `dev` connect as the app role `admin` (`POSTGRES_USER` of `.env`).
 
 - On the first start of a new database volume, `db` creates `admin` with the password of `.env` (`db/initdb/20-app-role.sh`).
@@ -102,20 +103,20 @@ The restore skips the lines that change `postgres`, so `postgres` keeps the sett
 Restore the file:
 
 ```bash
-podman-compose -f compose.yaml -f compose.dev.yaml down
+podman-compose -f compose.base.yaml -f compose.dev.yaml down
 podman volume rm freezeman_pgdata     # deletes the development database
-podman-compose -f compose.yaml -f compose.dev.yaml up -d db
-until podman-compose -f compose.yaml -f compose.dev.yaml exec db pg_isready -h 127.0.0.1 -U postgres -d fms; do sleep 2; done
+podman-compose -f compose.base.yaml -f compose.dev.yaml up -d db
+until podman-compose -f compose.base.yaml -f compose.dev.yaml exec db pg_isready -h 127.0.0.1 -U postgres -d fms; do sleep 2; done
 
 # Skip the lines that change postgres.
 # -d postgres: psql must start in another database than fms, because the script runs \connect fms.
 gunzip -c <install-dir>/backups/<YYYY-MM-DD>.pgsql.gz \
   | grep -vE '^(CREATE|ALTER) ROLE postgres[ ;]' \
-  | podman-compose -f compose.yaml -f compose.dev.yaml exec -T db psql -U postgres -d postgres
+  | podman-compose -f compose.base.yaml -f compose.dev.yaml exec -T db psql -U postgres -d postgres
 
 # Start dev, then apply the migrations of your branch that the backup file does not have.
-podman-compose -f compose.yaml -f compose.dev.yaml up -d
-podman-compose -f compose.yaml -f compose.dev.yaml exec dev sh -c 'cd backend && python manage.py migrate && python manage.py createinitialrevisions'
+podman-compose -f compose.base.yaml -f compose.dev.yaml up -d
+podman-compose -f compose.base.yaml -f compose.dev.yaml exec dev sh -c 'cd backend && python manage.py migrate && python manage.py createinitialrevisions'
 ```
 
 - A backup file of all databases also restores the roles.
@@ -125,7 +126,7 @@ podman-compose -f compose.yaml -f compose.dev.yaml exec dev sh -c 'cd backend &&
   Replace `<POSTGRES_PASSWORD>` with the value of `.env`:
 
   ```bash
-  podman-compose -f compose.yaml -f compose.dev.yaml exec db psql -U postgres -d postgres \
+  podman-compose -f compose.base.yaml -f compose.dev.yaml exec db psql -U postgres -d postgres \
     -c "ALTER ROLE admin LOGIN CREATEDB PASSWORD '<POSTGRES_PASSWORD>'" \
     -c "ALTER DATABASE fms OWNER TO admin"
   ```
@@ -140,7 +141,7 @@ On the production host, the media folder is `HOST_MEDIA_DIR` of `.env` (default 
 
 ## Run the servers and the tests
 
-In the `dev` shell (`podman-compose -f compose.yaml -f compose.dev.yaml exec dev bash`), the commands start in `$CONTAINER_FMS_ROOT`.
+In the `dev` shell (`podman-compose -f compose.base.yaml -f compose.dev.yaml exec dev bash`), the commands start in `$CONTAINER_FMS_ROOT`.
 
 ```bash
 # First start and after each new migration:
@@ -175,7 +176,7 @@ Run the backend tests in the `dev` shell:
 Or run them from the host, without a `dev` shell:
 
 ```bash
-podman-compose -f compose.yaml -f compose.dev.yaml exec dev sh -c 'cd backend && pytest'
+podman-compose -f compose.base.yaml -f compose.dev.yaml exec dev sh -c 'cd backend && pytest'
 ```
 
 The tests need no database setup.
@@ -200,7 +201,7 @@ There are three ways:
 - From the host, through the `db` container (the user and database are `POSTGRES_USER` and `POSTGRES_DB` of `.env`):
 
   ```bash
-  podman-compose -f compose.yaml -f compose.dev.yaml exec db psql -U admin -d fms
+  podman-compose -f compose.base.yaml -f compose.dev.yaml exec db psql -U admin -d fms
   ```
 
 - From the host with a host `psql` or a GUI client: connect to `localhost:<HOST_DB_PORT>` (`HOST_DB_PORT` of `.env`, default 5432).
@@ -213,8 +214,8 @@ Then build and start the stack.
 `web` is a default service:
 
 ```bash
-podman-compose build
-podman-compose up -d
+podman-compose -f compose.base.yaml -f compose.prod.yaml build
+podman-compose -f compose.base.yaml -f compose.prod.yaml up -d
 ```
 
 - Open `http://localhost:<HOST_HTTP_PORT>` (`HOST_HTTP_PORT` of `.env`).
