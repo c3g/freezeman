@@ -1,0 +1,10 @@
+# # FreezeMan production override
+#
+# This file selects the production stack. It changes nothing in compose.base.yaml yet: the
+# services of compose.base.yaml are the production services. Name both files in each command:
+#
+#   podman-compose -f compose.base.yaml -f compose.prod.yaml up -d
+#
+# Put production-only settings here, so that they do not reach the development stack.
+
+services: {}
