@@ -261,12 +261,6 @@ COPY VERSION ${CONTAINER_FMS_ROOT}/VERSION
 COPY backend/ ${CONTAINER_FMS_ROOT}/backend/
 COPY --from=build-info /build_info.json ${CONTAINER_FMS_ROOT}/backend/fms/build_info.json
 
-# `FMS_ENV=PROD` and `FMS_DEBUG=False` set the production mode of Django. `UWSGI_PROCESSES` is the
-# number of uwsgi workers.
-ENV FMS_ENV=PROD \
-    FMS_DEBUG=False \
-    UWSGI_PROCESSES=3
-
 # Collect the static files, and create the writable directories for the user `fms`.
 # The `web` stage copies the static files.
 # .containerignore keeps media, triggers and automations_work out of the image, so create the

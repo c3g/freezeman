@@ -73,6 +73,7 @@ A reverse proxy on the host terminates TLS and passes the requests to `web` (see
   They only label the host: the web page shows the value.
   A value such as `potato` also gets the test behaviour, and the web page shows `potato`.
 - `LOCAL` is the value of the development stack.
+- If `FMS_DEBUG` is not set, debug is on only for `manage.py runserver`.
 
 | Area | `PROD` | Any other value (`QC`, `DEV`, `LOCAL`) |
 |---|---|---|

@@ -11,6 +11,7 @@ https://docs.djangoproject.com/en/3.0/ref/settings/
 """
 
 import os
+import sys
 from datetime import timedelta
 
 # Build paths inside the project like this: os.path.join(BASE_DIR, ...)
@@ -27,7 +28,9 @@ SECRET_KEY = os.environ.get(
 
 
 # SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = os.environ.get("FMS_DEBUG", "True").lower() == "true"
+# Debug is on by default only for the development server, so uwsgi and other commands run without
+# debug unless FMS_DEBUG says so.
+DEBUG = os.environ.get("FMS_DEBUG", str(sys.argv[1:2] == ["runserver"])).lower() == "true"
 
 INTERNAL_IPS = (
     "127.0.0.1",
