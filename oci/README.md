@@ -6,11 +6,11 @@ Container images and podman-compose configuration for FreezeMan.
 > Run the `podman-compose` commands in one of these two ways:
 >
 > - In `<install-dir>/oci`: copy the commands as they are.
->   The production commands name both compose files with `-f compose.base.yaml -f compose.prod.yaml`.
-> - In another directory: replace `-f compose.base.yaml -f compose.prod.yaml` with `-f <install-dir>/oci/compose.base.yaml -f <install-dir>/oci/compose.prod.yaml`.
->   `podman-compose` reads `.env` in the directory of `compose.base.yaml`.
+>   The production commands name the compose file with `-f compose.prod.yaml`.
+> - In another directory: replace `-f compose.prod.yaml` with `-f <install-dir>/oci/compose.prod.yaml`.
+>   `podman-compose` reads `.env` in the directory of `compose.prod.yaml`.
 >
-> For development, use `-f compose.base.yaml -f compose.dev.yaml` (see [DEVELOPMENT.md](DEVELOPMENT.md)).
+> For development, use `-f compose.prod.yaml -f compose.dev.yaml` (see [DEVELOPMENT.md](DEVELOPMENT.md)).
 > A bare `podman-compose` (no `-f`) finds no compose file and stops. This is intentional: it prevents an accidental start of the production stack.
 
 Contents:
@@ -43,9 +43,8 @@ Contents:
 | Item | What it is |
 |---|---|
 | `Containerfile` | Images of the backend (`dev`, `backend-prod`) and `web`. The build context is the repository root |
-| `compose.base.yaml` | The services of both stacks. Do not use it alone |
-| `compose.prod.yaml` | Production override. Empty for now: it selects the production stack |
-| `compose.dev.yaml` | Development override: adds the `dev` container, publishes the `db` port, puts the production services in the profile `prod` |
+| `compose.prod.yaml` | The production stack. The development stack also starts from it, with `compose.dev.yaml` after it |
+| `compose.dev.yaml` | Development override of `compose.prod.yaml`: adds the `dev` container, publishes the `db` port, puts the production services in the profile `prod` |
 | `db/` | `Containerfile` of the `db` image, `initdb/10-fzy.sql` (enables `fzy` at the first start), `initdb/20-app-role.sh` (creates the app role of `.env` at the first start), `pg_hba.conf` (accepts `postgres` only through the Unix socket) |
 | `nginx/` | `default.conf.template`: the configuration of the `web` nginx |
 | `backend/` | `entrypoint.py` (container entrypoint) and `uwsgi.ini` |
@@ -83,19 +82,19 @@ A reverse proxy on the host terminates TLS and passes the requests to `web` (see
 
 The `web` image gets `FMS_ENV` when it is built.
 `backend` reads it when it starts.
-After a change of `FMS_ENV` in `.env`, run `podman-compose -f compose.base.yaml -f compose.prod.yaml build web`, then `podman-compose -f compose.base.yaml -f compose.prod.yaml up -d --force-recreate`.
+After a change of `FMS_ENV` in `.env`, run `podman-compose -f compose.prod.yaml build web`, then `podman-compose -f compose.prod.yaml up -d --force-recreate`.
 
 ## Useful podman and podman-compose commands
 
 ```bash
-podman-compose -f compose.base.yaml -f compose.prod.yaml ps                                  # containers of the stack and their state
-podman-compose -f compose.base.yaml -f compose.prod.yaml logs -f backend                     # follow the backend logs
-podman-compose -f compose.base.yaml -f compose.prod.yaml logs -f -n                          # follow the logs of all services, each line with its container name
-podman-compose -f compose.base.yaml -f compose.prod.yaml exec backend python manage.py shell  # Django shell in the backend
-podman-compose -f compose.base.yaml -f compose.prod.yaml exec db psql -U admin -d fms        # psql session on the fms database
+podman-compose -f compose.prod.yaml ps                                  # containers of the stack and their state
+podman-compose -f compose.prod.yaml logs -f backend                     # follow the backend logs
+podman-compose -f compose.prod.yaml logs -f -n                          # follow the logs of all services, each line with its container name
+podman-compose -f compose.prod.yaml exec backend python manage.py shell  # Django shell in the backend
+podman-compose -f compose.prod.yaml exec db psql -U admin -d fms        # psql session on the fms database
 
 # Follow the logs of all services, each container in its own color. podman-compose has no --color option.
-# `freezeman` is the project name (`name:` in compose.base.yaml).
+# `freezeman` is the project name (`name:` in compose.prod.yaml).
 podman logs -f --names --color $(podman ps -q --filter label=io.podman.compose.project=freezeman)
 
 podman ps -a                                       # all containers, also stopped ones

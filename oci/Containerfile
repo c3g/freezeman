@@ -35,7 +35,7 @@ FROM ${PYTHON_IMAGE} AS python-base
 ARG CONTAINER_FMS_ROOT
 ENV CONTAINER_FMS_ROOT=${CONTAINER_FMS_ROOT}
 RUN test -n "$CONTAINER_FMS_ROOT" \
- || { echo "Set the build argument CONTAINER_FMS_ROOT (compose.base.yaml passes it)" >&2; exit 1; }
+ || { echo "Set the build argument CONTAINER_FMS_ROOT (compose.prod.yaml passes it)" >&2; exit 1; }
 
 # `PYTHONDONTWRITEBYTECODE` stops Python from writing `.pyc` files. `PYTHONUNBUFFERED` sends the
 # output at once.
@@ -47,7 +47,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 # Install `libpq5` (the PostgreSQL client library).
 # Create the (non-root) user `fms` with uid 1000.
 #
-# Uid 1000 is the user that `userns_mode: keep-id` gives to `backend` in compose.base.yaml,
+# Uid 1000 is the user that `userns_mode: keep-id` gives to `backend` in compose.prod.yaml,
 # so the files of the bind mounts belong to the host user.
 # `rm -rf /var/lib/apt/lists/*` keeps the package lists out of the layer, so the image is smaller.
 RUN apt-get update \
@@ -120,7 +120,7 @@ FROM node-runtime AS node-base
 ARG CONTAINER_FMS_ROOT
 ENV CONTAINER_FMS_ROOT=${CONTAINER_FMS_ROOT}
 RUN test -n "$CONTAINER_FMS_ROOT" \
- || { echo "Set the build argument CONTAINER_FMS_ROOT (compose.base.yaml passes it)" >&2; exit 1; }
+ || { echo "Set the build argument CONTAINER_FMS_ROOT (compose.prod.yaml passes it)" >&2; exit 1; }
 
 # Install git.
 # webpack.config.js shells out to git for the commit hash, branch and date.
@@ -250,7 +250,7 @@ CMD ["sleep", "infinity"]
 #####################
 
 # This stage is the production backend: Django on uwsgi, with the source baked in. The
-# `backend` service of compose.base.yaml runs it.
+# `backend` service of compose.prod.yaml runs it.
 FROM python-base AS backend-prod
 
 # Copy the venv, the source and the commit information.
@@ -265,16 +265,16 @@ COPY --from=build-info /build_info.json ${CONTAINER_FMS_ROOT}/backend/fms/build_
 # The `web` stage copies the static files.
 # .containerignore keeps media, triggers and automations_work out of the image, so create the
 # directories that Django writes into:
-#   media/uploads/templates  TEMPLATE_UPLOAD_PATH. compose.base.yaml mounts media over it, but an image
+#   media/uploads/templates  TEMPLATE_UPLOAD_PATH. compose.prod.yaml mounts media over it, but an image
 #                            run without that mount still has a place for uploads.
 #   triggers/lims-run-info, lims-validation-info, lims-release-info
 #                            FMS_RUN_INFO_PATH, FMS_VALIDATED_FILES_PATH, FMS_RELEASED_FILES_PATH.
-#                            compose.base.yaml mounts each one, but an image run without the mounts
+#                            compose.prod.yaml mounts each one, but an image run without the mounts
 #                            still has a place for the trigger files.
 #   automations_work         FMS_AUTOMATIONS_WORK_PATH, same reason as media.
 #   tmp                      TEMP_ROOT. Not a mount: the image is its only source.
 # The backend directory itself stays writable for fms.log, which settings.py
-# writes there when FMS_LOG_DIR is not set (an image run without compose.base.yaml).
+# writes there when FMS_LOG_DIR is not set (an image run without compose.prod.yaml).
 RUN python ${CONTAINER_FMS_ROOT}/backend/manage.py collectstatic --noinput \
  && mkdir -p \
       ${CONTAINER_FMS_ROOT}/backend/media/uploads/templates \
@@ -316,6 +316,6 @@ COPY oci/nginx/default.conf.template /etc/nginx/templates/default.conf.template
 COPY --from=frontend-build ${CONTAINER_FMS_ROOT}/frontend/dist ${CONTAINER_FMS_ROOT}/frontend/dist
 COPY --from=backend-prod ${CONTAINER_FMS_ROOT}/backend/staticfiles ${CONTAINER_FMS_ROOT}/backend/staticfiles
 
-# Document port 8080. compose.base.yaml publishes it.
+# Document port 8080. compose.prod.yaml publishes it.
 # The nginx image runs as a user that is not root, so it cannot use a port below 1024.
 EXPOSE 8080
