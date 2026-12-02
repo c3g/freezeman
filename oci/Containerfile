@@ -8,8 +8,8 @@
 #   backend-prod   Django served by uwsgi, source baked in
 #   web            nginx serving the built frontend + Django static files, passing /api to uwsgi
 #   dev            backend-prod plus Node 24 and the development tools. It expects the repository
-#                  bind-mounted at $CONTAINER_FMS_ROOT. uwsgi serves the mounted source and
-#                  forwards to `manage.py runserver` while one runs (fms-runserver)
+#                  bind-mounted at $CONTAINER_FMS_ROOT. uwsgi forwards each request to
+#                  `manage.py runserver`, which the developer starts by hand
 #   web-dev        nginx for development: passes / to the webpack dev server and /api to uwsgi
 #                  in dev
 
@@ -80,7 +80,7 @@ ARG UWSGI_VERSION=2.0.31
 
 # Install the compiler packages (`gcc`, `libc6-dev`, `libpq-dev`).
 # They build the Python packages that have no wheel.
-# `libpcre2-dev`: pip compiles uwsgi, and uwsgi enables its internal routing (`route-if` in
+# `libpcre2-dev`: pip compiles uwsgi, and uwsgi enables its internal routing (`route-run` in
 # uwsgi.dev.ini) only if it finds PCRE. The runtime library (libpcre2-8-0) is already in the
 # Python image.
 RUN apt-get update \
@@ -300,9 +300,8 @@ COPY --from=node-runtime /usr/local/lib/node_modules /usr/local/lib/node_modules
 RUN ln -s /usr/local/lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
  && ln -s /usr/local/lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx
 
-# Copy the uwsgi settings of development and the runserver command (`fms-runserver`).
+# Copy the uwsgi settings of development.
 COPY oci/backend/uwsgi.dev.ini /etc/uwsgi/fms-dev.ini
-COPY --chmod=755 oci/backend/runserver.sh /usr/local/bin/fms-runserver
 
 # Keep the npm cache in the home directory of `fms`.
 ENV NPM_CONFIG_CACHE=/home/fms/.npm
@@ -318,7 +317,8 @@ USER fms
 # `EXPOSE` does not publish the ports. Only web-dev connects to them.
 EXPOSE 8000 9000
 
-# Start uwsgi on the mounted source. The entrypoint of `python-base` runs this command.
+# Start uwsgi. It forwards the requests to runserver. The entrypoint of `python-base` runs this
+# command.
 CMD ["uwsgi", "--ini", "/etc/uwsgi/fms-dev.ini"]
 
 # The development nginx: the single entry of the development stack, as `web` is in production.

@@ -47,7 +47,7 @@ Contents:
 | `compose.dev.yaml` | Development override of `compose.prod.yaml`: adds the `dev` and `web-dev` containers, publishes the `db` port, puts the production services in the profile `prod` |
 | `db/` | `Containerfile` of the `db` image, `initdb/10-fzy.sql` (enables `fzy` at the first start), `initdb/20-app-role.sh` (creates the app role of `.env` at the first start), `pg_hba.conf` (accepts `postgres` only through the Unix socket) |
 | `nginx/` | `default.conf.template`: the configuration of the `web` nginx. `dev.conf.template`: the configuration of the `web-dev` nginx |
-| `backend/` | `entrypoint.py` (container entrypoint), `uwsgi.ini`, `uwsgi.dev.ini` (uwsgi of `dev`) and `runserver.sh` (`fms-runserver` in `dev`) |
+| `backend/` | `entrypoint.py` (container entrypoint), `uwsgi.ini`, and `uwsgi.dev.ini` (uwsgi of `dev`, forwards to runserver) |
 | `.env.prod.example`, `.env.dev.example` | Templates of `.env` for a server and for development. Copy one to `.env`. Commit only the templates |
 | `DEVELOPMENT.md` | Development setup guide |
 

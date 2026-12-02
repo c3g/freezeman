@@ -2,9 +2,8 @@
 #
 # This file changes compose.prod.yaml for development. It replaces `backend` and `web` with:
 #   dev      The production backend image plus Node 24, with the source bind-mounted from the
-#            host. uwsgi serves the mounted source and reloads on changes. While `fms-runserver`
-#            runs in it, uwsgi forwards the requests to runserver. The developer starts
-#            `npm start` and runs migrate by hand.
+#            host. uwsgi forwards each request to `manage.py runserver`. The developer starts
+#            runserver and `npm start`, and runs migrate, by hand.
 #   web-dev  nginx, the single entry, as `web` is in production. It passes /api/ to uwsgi and the
 #            other paths to the webpack dev server in `dev`.
 # Works with podman-compose on any OS (on macOS/Windows inside `podman machine`).
@@ -35,8 +34,8 @@ services:
       - "${HOST_DB_PORT:-5432}:5432"
 
   # The development container, in place of the production service `backend`. It runs uwsgi (the
-  # `CMD` of the `dev` target). In it, the developer runs `migrate`, `npm start` and, to debug,
-  # `fms-runserver` by hand (see DEVELOPMENT.md).
+  # `CMD` of the `dev` target), which forwards to runserver. In it, the developer runs `migrate`,
+  # `runserver` and `npm start` by hand (see DEVELOPMENT.md).
   dev:
     # Build the `dev` image of oci/Containerfile. It starts from the `backend-prod` stage.
     image: localhost/freezeman-dev:latest

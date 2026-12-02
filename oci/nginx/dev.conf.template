@@ -50,7 +50,7 @@ server {
         alias ${CONTAINER_FMS_ROOT}/backend/media/;
     }
 
-    # uwsgi in `dev`. It forwards to runserver while fms-runserver runs.
+    # uwsgi in `dev`. It forwards to runserver.
     location /api/ {
         include uwsgi_params;
         uwsgi_param HTTPS $fms_https if_not_empty;
