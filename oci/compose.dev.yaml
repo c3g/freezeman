@@ -11,7 +11,7 @@
 #   podman-compose -f compose.prod.yaml -f compose.dev.yaml up -d
 #   podman-compose -f compose.prod.yaml -f compose.dev.yaml exec dev bash
 #
-# FreezeMan: http://localhost:${HOST_HTTP_PORT} (default 8080)
+# FreezeMan: http://localhost:9000
 
 services:
   db:
@@ -151,9 +151,11 @@ services:
       no_proxy: ""
       TZ: ${TZ:-UTC}
 
-    # The same published port as `web` in production.
+    # Host port 9000, the URL of `npm start` outside containers, so developers keep their URL.
+    # Not HOST_HTTP_PORT: the local test of the production stack uses it, and both stacks can then
+    # run with one .env. To use another port, see the ports example of a personal override file.
     ports:
-      - "${HOST_HTTP_ADDR:-127.0.0.1}:${HOST_HTTP_PORT:-8080}:8080"
+      - "${HOST_HTTP_ADDR:-127.0.0.1}:9000:8080"
 
     # nginx serves the static files (backend/staticfiles, after collectstatic in `dev`) and the
     # media files. It only reads them.

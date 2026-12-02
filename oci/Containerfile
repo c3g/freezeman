@@ -90,16 +90,22 @@ RUN apt-get update \
 # Create the venv in `/opt/venv`.
 RUN python -m venv /opt/venv
 
+# Install uwsgi. pip compiles it (uwsgi has no wheel), and the result depends on the libraries
+# installed above (PCRE for internal routing). No pip cache: pip reuses a cached wheel of the
+# same version, also one compiled without PCRE in an earlier build. This step comes before
+# `requirements.txt`, so a change of the requirements does not compile uwsgi again.
+RUN pip install --no-cache-dir "uwsgi==${UWSGI_VERSION}"
+
 # Copy `requirements.txt` alone, before the source.
 # The build reuses the install layer (the cache of a step that did not change) until
 # `requirements.txt` changes.
 COPY backend/requirements.txt /tmp/requirements.txt
 
-# Install the packages of `requirements.txt` and uwsgi.
+# Install the packages of `requirements.txt`.
 # `--mount=type=cache` keeps the pip download cache between builds. The cache is a directory of
 # the build, not a layer, so it stays out of the image.
 RUN --mount=type=cache,target=/root/.cache/pip \
-    pip install -r /tmp/requirements.txt "uwsgi==${UWSGI_VERSION}"
+    pip install -r /tmp/requirements.txt
 
 #############
 # Frontend  #

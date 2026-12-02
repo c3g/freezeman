@@ -43,7 +43,7 @@ Development works on any OS with podman and podman-compose.
 |---|---|---|
 | `db` | `localhost/freezeman-db` | PostgreSQL with the `fzy` extension. Published on the host port `HOST_DB_PORT` of `.env` (default 5432) |
 | `dev` | `localhost/freezeman-dev` | The production backend image plus Node and the development tools. uwsgi runs as `backend` does in production, and forwards each request to the Django server (`runserver`). You start `runserver` and the frontend dev server (webpack) by hand inside it. It takes the place of the production `backend` service |
-| `web-dev` | `localhost/freezeman-web-dev` | nginx, the single entry, published on `HOST_HTTP_PORT` of `.env` (default 8080). It passes `/api/` to uwsgi in `dev`, and the other paths to the webpack dev server in `dev`. It serves `/static/` and `/media/`. It takes the place of the production `web` service |
+| `web-dev` | `localhost/freezeman-web-dev` | nginx, the single entry, published on the host port 9000. It passes `/api/` to uwsgi in `dev`, and the other paths to the webpack dev server in `dev`. It serves `/static/` and `/media/`. It takes the place of the production `web` service |
 
 `compose.dev.yaml` puts the production services `backend` and `web` in the profile `prod`, so `up -d` does not start them.
 
@@ -168,7 +168,7 @@ In the `dev` shell (`podman-compose -f compose.prod.yaml -f compose.dev.yaml exe
 (cd frontend && npm ci && npm start -- --host 0.0.0.0)
 ```
 
-When both servers run, open FreezeMan in your browser at `http://localhost:<HOST_HTTP_PORT>` (default <http://localhost:8080>).
+When both servers run, open FreezeMan in your browser at <http://localhost:9000>.
 Swagger is at `/api/swagger/`.
 
 - Run the servers in two shells (or in the background).
