@@ -42,11 +42,20 @@ Development works on any OS with podman and podman-compose.
 | Service | Image | What it runs |
 |---|---|---|
 | `db` | `localhost/freezeman-db` | PostgreSQL with the `fzy` extension. Published on the host port `HOST_DB_PORT` of `.env` (default 5432) |
-| `dev` | `localhost/freezeman-dev` | Idle container with the venv (`/opt/venv`), Python and Node. You start the Django server (`runserver`) and the frontend dev server (webpack) by hand inside it. It takes the place of the production `backend` service |
+| `dev` | `localhost/freezeman-dev` | The production backend image plus Node and the development tools. uwsgi runs Django from the mounted source, as `backend` does in production, and reloads on code changes. You start the frontend dev server (webpack) and, to debug, `fms-runserver` by hand inside it. It takes the place of the production `backend` service |
+| `web-dev` | `localhost/freezeman-web-dev` | nginx, the single entry, published on `HOST_HTTP_PORT` of `.env` (default 8080). It passes `/api/` to uwsgi in `dev`, and the other paths to the webpack dev server in `dev`. It serves `/static/` and `/media/`. It takes the place of the production `web` service |
 
 `compose.dev.yaml` puts the production services `backend` and `web` in the profile `prod`, so `up -d` does not start them.
 
 - The repository is bind-mounted at `$CONTAINER_FMS_ROOT` (`/workspace/freezeman`, also an environment variable in `dev`).
+- The request path:
+
+  ```text
+  browser -> web-dev (nginx)
+               /api/  -> uwsgi in dev -> Django in uwsgi
+                                        or runserver, while fms-runserver runs
+               /      -> webpack dev server in dev (npm start)
+  ```
 
 ## Start the development stack
 
@@ -94,7 +103,7 @@ Django and `dev` connect as the app role `admin` (`POSTGRES_USER` of `.env`).
 ## Restore a production database
 
 Optional.
-Do this before `migrate` and `runserver` to get production data into the development database.
+Do this before `migrate` to get production data into the development database.
 
 Get a database backup file of all databases, `backups/<YYYY-MM-DD>.pgsql.gz`, from the production host (made with `pg_dumpall` as in ["Database backups" in ../DEPLOYMENT.md](../DEPLOYMENT.md#database-backups)).
 Copy it to `<install-dir>/backups/`.
@@ -151,21 +160,36 @@ In the `dev` shell (`podman-compose -f compose.prod.yaml -f compose.dev.yaml exe
 # backend/fms_core/static/submission_templates):
 (cd backend && python manage.py collectstatic --noinput)
 
-# Backend: http://localhost:8000, reloads on code changes
-# 0.0.0.0: listen on all addresses, because the published port connects to the container IP.
-(cd backend && python manage.py runserver 0.0.0.0:8000)
-
-# Frontend with live reload: http://localhost:9000 (proxies /api to port 8000)
-# --host 0.0.0.0: listen on all addresses, because the published port connects to the container IP.
+# Frontend with live reload.
+# --host 0.0.0.0: listen on all addresses, because web-dev connects to the container IP.
 (cd frontend && npm ci && npm start -- --host 0.0.0.0)
 ```
 
-When both servers run, open FreezeMan in your browser at <http://localhost:9000>.
-The backend at <http://localhost:8000> serves the Django admin (`/`), the API (`/api/`) and Swagger (`/api/swagger/`).
+Open FreezeMan in your browser at `http://localhost:<HOST_HTTP_PORT>` (default <http://localhost:8080>).
+Swagger is at `/api/swagger/`.
 
-- The webpack proxy still reaches `localhost:8000`, because both servers run in the same container.
-- Run the servers in two shells (or in the background).
+- The backend needs no command: uwsgi starts with the `dev` container.
+  It reloads when a Python file changes.
+  Its errors go to the container log (`<HOST_LOG_DIR>/dev.log`, or `podman-compose -f compose.prod.yaml -f compose.dev.yaml logs -f dev`).
+- To reload uwsgi by hand (for example after an error that stops the reload): `uwsgi --reload /tmp/fms-uwsgi.pid`.
+- Until `npm start` runs, nginx answers `502 Bad Gateway` for the frontend paths. `/api/` works.
+- The Django admin is at `/` of Django, so nginx sends it to webpack, as in production.
 - PostgreSQL: see [Database access](#database-access).
+
+### Debug the backend with runserver
+
+To see each request in a console or to stop in a debugger (`breakpoint()`), start runserver in a second `dev` shell:
+
+```bash
+fms-runserver
+```
+
+- While `fms-runserver` runs, uwsgi forwards each request to it (runserver listens on `127.0.0.1:8001` in `dev`).
+- Stop it with Ctrl+C. uwsgi then runs Django itself again.
+- `fms-runserver` passes its options to `runserver`, for example `fms-runserver --noreload`.
+- How it works: `fms-runserver` creates the file `/tmp/fms-runserver` and removes it when runserver stops.
+  uwsgi forwards the requests while the file exists (`route-if` in `backend/uwsgi.dev.ini`).
+  If runserver stops and the file stays (for example after `kill -9`), uwsgi answers `502`. Remove the file: `rm /tmp/fms-runserver`.
 
 Run the backend tests in the `dev` shell:
 

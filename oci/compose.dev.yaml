@@ -1,14 +1,18 @@
 # # FreezeMan development override
 #
-# This file changes compose.prod.yaml for development. It adds one idle "dev" container with Python 3.14
-# (venv) and Node 24, and the source bind-mounted from the host. It starts no server. Enter it and
-# start runserver, npm start and migrate by hand. Works with podman-compose on any OS (on
-# macOS/Windows inside `podman machine`).
+# This file changes compose.prod.yaml for development. It replaces `backend` and `web` with:
+#   dev      The production backend image plus Node 24, with the source bind-mounted from the
+#            host. uwsgi serves the mounted source and reloads on changes. While `fms-runserver`
+#            runs in it, uwsgi forwards the requests to runserver. The developer starts
+#            `npm start` and runs migrate by hand.
+#   web-dev  nginx, the single entry, as `web` is in production. It passes /api/ to uwsgi and the
+#            other paths to the webpack dev server in `dev`.
+# Works with podman-compose on any OS (on macOS/Windows inside `podman machine`).
 #
 #   podman-compose -f compose.prod.yaml -f compose.dev.yaml up -d
 #   podman-compose -f compose.prod.yaml -f compose.dev.yaml exec dev bash
 #
-# Frontend: http://localhost:9000   Backend: http://localhost:8000
+# FreezeMan: http://localhost:${HOST_HTTP_PORT} (default 8080)
 
 services:
   db:
@@ -30,11 +34,11 @@ services:
     ports:
       - "${HOST_DB_PORT:-5432}:5432"
 
-  # The development container. It runs `sleep infinity` (the `CMD` of the `dev` target). In it,
-  # the developer runs `migrate`, `runserver` and `npm start` by hand, in place of the production
-  # services `backend` and `web` (see DEVELOPMENT.md).
+  # The development container, in place of the production service `backend`. It runs uwsgi (the
+  # `CMD` of the `dev` target). In it, the developer runs `migrate`, `npm start` and, to debug,
+  # `fms-runserver` by hand (see DEVELOPMENT.md).
   dev:
-    # Build the `dev` image of oci/Containerfile.
+    # Build the `dev` image of oci/Containerfile. It starts from the `backend-prod` stage.
     image: localhost/freezeman-dev:latest
     build:
       context: ..
@@ -76,10 +80,13 @@ services:
       PGDATABASE: ${POSTGRES_DB:-fms}
       PGUSER: ${POSTGRES_USER:-admin}
       PGPASSWORD: ${POSTGRES_PASSWORD}
+      # Fewer uwsgi workers than in production: one developer sends the requests.
+      UWSGI_PROCESSES: "2"
 
-    # Run the container as the host user. keep-id keeps files written into the repository
-    # (fms.log, migrations, uploads) owned by the host user.
-    userns_mode: keep-id
+    # Run the container as the host user, mapped to the image user `fms` (uid 1000), as `backend`
+    # does. Files written into the repository (fms.log, migrations, uploads) belong to the host
+    # user, and `fms` owns the venv, so `pip install` works.
+    userns_mode: keep-id:uid=1000,gid=1000
 
     volumes:
       # Mount the repository at CONTAINER_FMS_ROOT, so backend/fms/info.py and
@@ -105,10 +112,8 @@ services:
           selinux: z
           create_host_path: true
 
-    # Publish runserver (8000) and the webpack dev server (9000) on the host.
-    ports:
-      - "8000:8000"
-      - "9000:9000"
+    # No published ports: web-dev is the entry. It connects to uwsgi (8000) and webpack (9000)
+    # in the container network.
 
     logging:
       driver: k8s-file
@@ -122,18 +127,73 @@ services:
 
     restart: "no"
 
-    # sleep runs as PID 1 and ignores SIGTERM, so `podman stop` waits for SIGKILL and an
-    # interrupted stop leaves the container in "Stopping". catatonit (PID 1) forwards the signal.
+    # catatonit runs as PID 1: it forwards SIGTERM to uwsgi and collects the processes that the
+    # developer starts with `exec` (npm, runserver) when they end.
     init: true
+
+  # nginx of the development stack, in place of the production service `web`.
+  web-dev:
+    # Build the `web-dev` image of oci/Containerfile (nginx with oci/nginx/dev.conf.template).
+    image: localhost/freezeman-web-dev:${FMS_IMAGE_TAG:-latest}
+    build:
+      context: ..
+      dockerfile: oci/Containerfile
+      target: web-dev
+      args:
+        CONTAINER_FMS_ROOT: ${CONTAINER_FMS_ROOT:-/workspace/freezeman}
+
+    # Runtime: no proxy (see x-no-proxy in compose.prod.yaml).
+    environment:
+      HTTP_PROXY: ""
+      HTTPS_PROXY: ""
+      NO_PROXY: ""
+      http_proxy: ""
+      https_proxy: ""
+      no_proxy: ""
+      TZ: ${TZ:-UTC}
+
+    # The same published port as `web` in production.
+    ports:
+      - "${HOST_HTTP_ADDR:-127.0.0.1}:${HOST_HTTP_PORT:-8080}:8080"
+
+    # nginx serves the static files (backend/staticfiles, after collectstatic in `dev`) and the
+    # media files. It only reads them.
+    volumes:
+      - type: bind
+        source: ..
+        target: ${CONTAINER_FMS_ROOT:-/workspace/freezeman}
+        read_only: true
+        bind:
+          selinux: z
+      - type: bind
+        source: ${HOST_MEDIA_DIR:-../backend/media}
+        target: ${CONTAINER_FMS_ROOT:-/workspace/freezeman}/backend/media
+        read_only: true
+        bind:
+          selinux: z
+          create_host_path: true
+
+    # nginx exits if "dev" does not resolve at startup. The condition starts "dev" first, and
+    # restart: always is the fallback.
+    depends_on:
+      dev:
+        condition: service_started
+
+    logging:
+      driver: k8s-file
+      options:
+        path: ${HOST_LOG_DIR:?set HOST_LOG_DIR in .env to an absolute path}/web-dev.log
+
+    restart: always
 
   # Turn off the production services. A service with a `profiles` list starts only when the
   # profile is active, so `up -d` does not start these services.
   backend:
-    # The developer runs migrate and runserver by hand in "dev".
+    # `dev` runs the backend.
     profiles: ["prod"]
 
   web:
-    # The production nginx image is not used in development.
+    # `web-dev` is the nginx of development.
     profiles: ["prod"]
 
 # Declare the volume for the Linux `node_modules` of `dev`.

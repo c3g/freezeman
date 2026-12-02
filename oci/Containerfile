@@ -5,11 +5,13 @@
 # Build context: the repository root. Build one target with `podman build -f oci/Containerfile
 # --target <target> .` or let `podman-compose build` do it. The targets are:
 #
-#   dev            Idle development container with the venv, Python 3.14 and Node 24. It expects
-#                  the repository bind-mounted at $CONTAINER_FMS_ROOT. The developer starts
-#                  runserver and npm by hand
 #   backend-prod   Django served by uwsgi, source baked in
 #   web            nginx serving the built frontend + Django static files, passing /api to uwsgi
+#   dev            backend-prod plus Node 24 and the development tools. It expects the repository
+#                  bind-mounted at $CONTAINER_FMS_ROOT. uwsgi serves the mounted source and
+#                  forwards to `manage.py runserver` while one runs (fms-runserver)
+#   web-dev        nginx for development: passes / to the webpack dev server and /api to uwsgi
+#                  in dev
 
 # Name the three base images: Python 3.14, Node 24 and nginx.
 ARG PYTHON_IMAGE=docker.io/library/python:3.14-slim-trixie
@@ -26,8 +28,8 @@ ARG CONTAINER_FMS_ROOT
 ############
 
 # This stage holds the Python runtime, the user `fms`, the helper scripts and the entrypoint. The
-# `backend-deps`, `dev` and `backend-prod` stages start from it (`FROM python-base`), so they all
-# get these files.
+# `backend-deps` and `backend-prod` stages start from it (`FROM python-base`), and `dev` starts from
+# `backend-prod`, so they all get these files.
 FROM ${PYTHON_IMAGE} AS python-base
 
 # Export the project path to the stages built on this one and to the containers.
@@ -78,8 +80,11 @@ ARG UWSGI_VERSION=2.0.31
 
 # Install the compiler packages (`gcc`, `libc6-dev`, `libpq-dev`).
 # They build the Python packages that have no wheel.
+# `libpcre2-dev`: pip compiles uwsgi, and uwsgi enables its internal routing (`route-if` in
+# uwsgi.dev.ini) only if it finds PCRE. The runtime library (libpcre2-8-0) is already in the
+# Python image.
 RUN apt-get update \
- && apt-get install -y --no-install-recommends gcc libc6-dev libpq-dev \
+ && apt-get install -y --no-install-recommends gcc libc6-dev libpq-dev libpcre2-dev \
  && rm -rf /var/lib/apt/lists/*
 
 # Create the venv in `/opt/venv`.
@@ -96,21 +101,12 @@ COPY backend/requirements.txt /tmp/requirements.txt
 RUN --mount=type=cache,target=/root/.cache/pip \
     pip install -r /tmp/requirements.txt "uwsgi==${UWSGI_VERSION}"
 
-# This stage makes the venv writable for the `dev` image.
-# `dev` runs as the host UID (`userns_mode: keep-id`), which is not known at build time, so
-# `chown` cannot give it the venv. Allow all users to write, so `pip install` works in `dev`.
-# A separate stage keeps the change out of `backend-prod`, and avoids a second copy of the venv
-# in a `RUN chmod` layer of `dev`.
-FROM backend-deps AS dev-venv
-
-# `pip install` in `dev` can add, update or remove any package of the venv.
-RUN chmod -R a+rwX /opt/venv
-
 #############
 # Frontend  #
 #############
 
 # The plain Node image. The `dev` stage copies the Node files from it.
+# It is defined before `dev`, so that `COPY --from=node-runtime` finds it.
 FROM ${NODE_IMAGE} AS node-runtime
 
 # This stage adds git to Node. The `frontend-build` and `build-info` stages start from it.
@@ -189,63 +185,6 @@ RUN --mount=type=bind,source=.git,target=${CONTAINER_FMS_ROOT}/.git \
 
 
 #####################
-# Development image #
-#####################
-
-# Both toolchains in one image, so that one container (and the editor in it) sees the venv and
-# node_modules. Defined after the backend and frontend stages, which it copies from.
-FROM python-base AS dev
-
-# Install git, the PostgreSQL client (`psql`), the certificates and bash completion.
-# fms/info.py and webpack.config.js read commit information from the bind-mounted .git.
-# Debian loads completion only in login shells (/etc/profile.d). `exec dev bash` starts a
-# non-login shell, which reads /etc/bash.bashrc, so load it there too.
-# A login shell (`bash -l`, `su -`, some editors) gets the fixed PATH of /etc/profile, without
-# /opt/venv/bin, so `python` loses Django. /etc/profile.d/venv.sh puts the venv first again.
-RUN apt-get update \
- && apt-get install -y --no-install-recommends git postgresql-client ca-certificates bash-completion \
- && rm -rf /var/lib/apt/lists/* \
- && git config --system --add safe.directory '*' \
- && echo '. /usr/share/bash-completion/bash_completion' >> /etc/bash.bashrc \
- && echo 'export PATH=/opt/venv/bin:$PATH' > /etc/profile.d/venv.sh
-
-# Copy the writable venv.
-COPY --from=dev-venv /opt/venv /opt/venv
-
-# Copy Node and npm.
-# Node comes from NODE_IMAGE, so the version follows that ARG. `COPY --from=node-runtime` takes
-# the files of another image, so no installer is necessary.
-COPY --from=node-runtime /usr/local/bin/node /usr/local/bin/node
-COPY --from=node-runtime /usr/local/lib/node_modules /usr/local/lib/node_modules
-
-# Link the npm and npx commands.
-RUN ln -s /usr/local/lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
- && ln -s /usr/local/lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx
-
-# Make a writable home directory.
-# keep-id runs the container as the host UID, which has no passwd entry and no home directory.
-# npm needs a writable home.
-RUN install -d -m 1777 /home/dev
-ENV HOME=/home/dev \
-    NPM_CONFIG_CACHE=/home/dev/.npm
-
-# Set working directory to $CONTAINER_FMS_ROOT
-# Shells start in the repository root.
-WORKDIR ${CONTAINER_FMS_ROOT}
-
-# Create the directories that Django writes into, wait until the database accepts connections,
-# then run the command.
-ENTRYPOINT ["fms-entrypoint"]
-
-# Document the ports of the two dev servers (runserver 8000, webpack 9000).
-# `EXPOSE` does not publish them. compose.dev.yaml publishes them.
-EXPOSE 8000 9000
-
-# Keep the container idle. The developer enters it and starts the servers by hand.
-CMD ["sleep", "infinity"]
-
-
-#####################
 # Production images #
 #####################
 
@@ -300,7 +239,7 @@ EXPOSE 8000
 # Start uwsgi. The entrypoint of `python-base` runs this command.
 CMD ["uwsgi", "--ini", "/etc/uwsgi/fms.ini"]
 
-# This stage is last because it copies from the stages above it.
+# This stage comes after `frontend-build` and `backend-prod` because it copies from them.
 FROM ${NGINX_IMAGE} AS web
 
 # Export the project path. The nginx image fills it into default.conf.template (envsubst).
@@ -318,4 +257,83 @@ COPY --from=backend-prod ${CONTAINER_FMS_ROOT}/backend/staticfiles ${CONTAINER_F
 
 # Document port 8080. compose.prod.yaml publishes it.
 # The nginx image runs as a user that is not root, so it cannot use a port below 1024.
+EXPOSE 8080
+
+
+######################
+# Development images #
+######################
+
+# The development backend: the production backend image plus Node and the development tools, so
+# development runs the same Python, venv and uwsgi as production. compose.dev.yaml mounts the
+# repository at $CONTAINER_FMS_ROOT. The mount hides the source and the static files that
+# `backend-prod` put there.
+FROM backend-prod AS dev
+
+# `backend-prod` ends with `USER fms`. The installs below need root.
+USER root
+
+# Install git, the PostgreSQL client (`psql`), the certificates and bash completion.
+# fms/info.py and webpack.config.js read commit information from the bind-mounted .git.
+# Debian loads completion only in login shells (/etc/profile.d). `exec dev bash` starts a
+# non-login shell, which reads /etc/bash.bashrc, so load it there too.
+# A login shell (`bash -l`, `su -`, some editors) gets the fixed PATH of /etc/profile, without
+# /opt/venv/bin, so `python` loses Django. /etc/profile.d/venv.sh puts the venv first again.
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends git postgresql-client ca-certificates bash-completion \
+ && rm -rf /var/lib/apt/lists/* \
+ && git config --system --add safe.directory '*' \
+ && echo '. /usr/share/bash-completion/bash_completion' >> /etc/bash.bashrc \
+ && echo 'export PATH=/opt/venv/bin:$PATH' > /etc/profile.d/venv.sh
+
+# Copy the venv again, owned by `fms`, so `pip install` in `dev` can add, update or remove a
+# package. compose.dev.yaml maps the host user to `fms` (keep-id:uid=1000).
+COPY --from=backend-deps --chown=fms:fms /opt/venv /opt/venv
+
+# Copy Node and npm.
+# Node comes from NODE_IMAGE, so the version follows that ARG. `COPY --from=node-runtime` takes
+# the files of another image, so no installer is necessary.
+COPY --from=node-runtime /usr/local/bin/node /usr/local/bin/node
+COPY --from=node-runtime /usr/local/lib/node_modules /usr/local/lib/node_modules
+
+# Link the npm and npx commands.
+RUN ln -s /usr/local/lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
+ && ln -s /usr/local/lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx
+
+# Copy the uwsgi settings of development and the runserver command (`fms-runserver`).
+COPY oci/backend/uwsgi.dev.ini /etc/uwsgi/fms-dev.ini
+COPY --chmod=755 oci/backend/runserver.sh /usr/local/bin/fms-runserver
+
+# Keep the npm cache in the home directory of `fms`.
+ENV NPM_CONFIG_CACHE=/home/fms/.npm
+
+# Set working directory to $CONTAINER_FMS_ROOT
+# Shells start in the repository root.
+WORKDIR ${CONTAINER_FMS_ROOT}
+
+USER fms
+
+# Document the ports: uwsgi 8000 (uwsgi protocol, for web-dev) and webpack 9000.
+# runserver listens on 127.0.0.1:8001: only uwsgi in this container connects to it.
+# `EXPOSE` does not publish the ports. Only web-dev connects to them.
+EXPOSE 8000 9000
+
+# Start uwsgi on the mounted source. The entrypoint of `python-base` runs this command.
+CMD ["uwsgi", "--ini", "/etc/uwsgi/fms-dev.ini"]
+
+# The development nginx: the single entry of the development stack, as `web` is in production.
+# It has no frontend build. It passes the frontend requests to the webpack dev server in `dev`.
+FROM ${NGINX_IMAGE} AS web-dev
+
+# Export the project path. The nginx image fills it into dev.conf.template (envsubst).
+ARG CONTAINER_FMS_ROOT
+ENV CONTAINER_FMS_ROOT=${CONTAINER_FMS_ROOT}
+
+# Set the addresses of uwsgi (`/api`) and of the webpack dev server (all other paths).
+ENV BACKEND_UPSTREAM=dev:8000 \
+    FRONTEND_UPSTREAM=dev:9000
+
+COPY oci/nginx/dev.conf.template /etc/nginx/templates/default.conf.template
+
+# Document port 8080. compose.dev.yaml publishes it.
 EXPOSE 8080

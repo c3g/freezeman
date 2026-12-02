@@ -42,12 +42,12 @@ Contents:
 
 | Item | What it is |
 |---|---|
-| `Containerfile` | Images of the backend (`dev`, `backend-prod`) and `web`. The build context is the repository root |
+| `Containerfile` | Images of the backend (`backend-prod`), `web`, and the development images `dev` (built on `backend-prod`) and `web-dev`. The build context is the repository root |
 | `compose.prod.yaml` | The production stack. The development stack also starts from it, with `compose.dev.yaml` after it |
-| `compose.dev.yaml` | Development override of `compose.prod.yaml`: adds the `dev` container, publishes the `db` port, puts the production services in the profile `prod` |
+| `compose.dev.yaml` | Development override of `compose.prod.yaml`: adds the `dev` and `web-dev` containers, publishes the `db` port, puts the production services in the profile `prod` |
 | `db/` | `Containerfile` of the `db` image, `initdb/10-fzy.sql` (enables `fzy` at the first start), `initdb/20-app-role.sh` (creates the app role of `.env` at the first start), `pg_hba.conf` (accepts `postgres` only through the Unix socket) |
-| `nginx/` | `default.conf.template`: the configuration of the `web` nginx |
-| `backend/` | `entrypoint.py` (container entrypoint) and `uwsgi.ini` |
+| `nginx/` | `default.conf.template`: the configuration of the `web` nginx. `dev.conf.template`: the configuration of the `web-dev` nginx |
+| `backend/` | `entrypoint.py` (container entrypoint), `uwsgi.ini`, `uwsgi.dev.ini` (uwsgi of `dev`) and `runserver.sh` (`fms-runserver` in `dev`) |
 | `.env.prod.example`, `.env.dev.example` | Templates of `.env` for a server and for development. Copy one to `.env`. Commit only the templates |
 | `DEVELOPMENT.md` | Development setup guide |
 
