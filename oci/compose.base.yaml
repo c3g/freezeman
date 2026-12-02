@@ -260,7 +260,9 @@ services:
       TZ: ${TZ:-UTC}
 
     # Publish port 8080 of the container on the host.
-    # Only the host nginx can reach it. A developer in a VM or container sets HOST_HTTP_ADDR=0.0.0.0.
+    # With the default 127.0.0.1, only processes on the host, such as the host nginx, can reach it.
+    # A developer who runs the container commands inside a VM or a container (nested container)
+    # sets HOST_HTTP_ADDR=0.0.0.0.
     ports:
       - "${HOST_HTTP_ADDR:-127.0.0.1}:${HOST_HTTP_PORT:-8080}:8080"
 
