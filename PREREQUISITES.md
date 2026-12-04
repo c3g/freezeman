@@ -44,7 +44,6 @@ Run this section as `<user>`, after [Host requirements](#host-requirements).
 
 2. Set `XDG_RUNTIME_DIR` in `~/.bashrc`.
    The shells of `<user>` and its cron jobs read this file (see ["Start at boot" in DEPLOYMENT.md](DEPLOYMENT.md#start-at-boot)).
-   On Rocky, `~/.bash_profile` reads `~/.bashrc`, so login shells get the value too.
    Replace the placeholder with its value.
 
    ```bash
@@ -59,8 +58,11 @@ Run this section as `<user>`, after [Host requirements](#host-requirements).
    EOF
    ```
 
-   - The Rocky `~/.bashrc` adds `~/.local/bin` and `~/bin` to `PATH`.
-     If `command -v podman-compose` shows another directory, also add `export PATH=<podman-compose-dir>:$PATH` to the block.
+   - A login shell reads `~/.bashrc` only through `~/.bash_profile` or, if that file does not exist, `~/.profile`.
+     Run `grep bashrc ~/.bash_profile ~/.profile`. If no line reads `~/.bashrc`, add `[ -f ~/.bashrc ] && . ~/.bashrc` to the file that bash reads.
+   - Cron starts with `PATH=/usr/bin:/bin`.
+     If the cron check below does not show the path of `podman-compose`, also add `export PATH=<podman-compose-dir>:$PATH` to the block.
+     `<podman-compose-dir>` is the directory of `command -v podman-compose` (for example `~/.local/bin` after `pip install --user`).
    - If `~/.bashrc` stops early for non-interactive shells (for example `[[ $- != *i* ]] && return`), put the block above that line.
      Otherwise cron does not get the values.
 
