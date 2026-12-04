@@ -102,21 +102,22 @@ Run this step as `<user>`, after the first start works.
 Add these lines to the crontab (`crontab -e`):
 
 ```cron
-XDG_RUNTIME_DIR=<runtime-dir>
-PATH=<podman-compose-dir>:/usr/bin:/bin
+SHELL=/bin/bash
+BASH_ENV=/home/<user>/.bashrc
 @reboot cd <install-dir>/oci && podman-compose -f compose.prod.yaml up -d >> <HOST_LOG_DIR>/boot.log 2>&1
 ```
 
-- Cron does not set `XDG_RUNTIME_DIR`, and its `PATH` is short.
+- Cron does not read `~/.bashrc`: it does not set `XDG_RUNTIME_DIR`, and its `PATH` is short.
+  With the two variable lines, bash reads `~/.bashrc` before each job, so the jobs get `XDG_RUNTIME_DIR` and `PATH` of step 2 of ["Set up podman without systemd" in PREREQUISITES.md](PREREQUISITES.md#set-up-podman-without-systemd).
   Put the two variable lines at the top of the crontab.
-  `<podman-compose-dir>` is the directory of `command -v podman-compose` (for example `/home/<user>/.local/bin`).
+- Write the absolute path in `BASH_ENV`. Cron does not expand `~`.
 - `podman-compose` reads `.env` in `oci/`.
 
 ## Daily report
 
 FreezeMan needs a daily run of `prepare_report_data`, the command that prepares the data of the reports.
 Host cron must call it in the running `backend` container.
-Add this line to the crontab (`crontab -e`), below the `XDG_RUNTIME_DIR` line of [Start at boot](#start-at-boot):
+Add this line to the crontab (`crontab -e`), below the `SHELL` and `BASH_ENV` lines of [Start at boot](#start-at-boot):
 
 ```cron
 0 1 * * * cd <install-dir>/oci && podman-compose -f compose.prod.yaml exec -T backend python manage.py prepare_report_data >> <HOST_LOG_DIR>/report.log 2>&1

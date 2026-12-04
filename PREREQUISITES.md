@@ -42,24 +42,34 @@ Run this section as `<user>`, after [Host requirements](#host-requirements).
    EOF
    ```
 
-2. Set `XDG_RUNTIME_DIR` in every login shell.
+2. Set `XDG_RUNTIME_DIR` in `~/.bashrc`.
+   The shells of `<user>` and its cron jobs read this file (see ["Start at boot" in DEPLOYMENT.md](DEPLOYMENT.md#start-at-boot)).
+   On Rocky, `~/.bash_profile` reads `~/.bashrc`, so login shells get the value too.
    Replace the placeholder with its value.
 
    ```bash
-   cp ~/.bash_profile ~/.bash_profile.bak
-   cat >> ~/.bash_profile <<'EOF'
+   cp ~/.bashrc ~/.bashrc.bak
+   cat >> ~/.bashrc <<'EOF'
 
    # Rootless podman: a login through su or sudo does not set XDG_RUNTIME_DIR. Podman keeps the state of
    # the running containers there, so every shell of this user must use the same directory.
+   # Cron reads this file through BASH_ENV (DEPLOYMENT.md "Start at boot").
    # The usual value is /run/user/<uid>.
    export XDG_RUNTIME_DIR=<runtime-dir>
    EOF
    ```
 
-   Start a new login shell and run the check:
+   - The Rocky `~/.bashrc` adds `~/.local/bin` and `~/bin` to `PATH`.
+     If `command -v podman-compose` shows another directory, also add `export PATH=<podman-compose-dir>:$PATH` to the block.
+   - If `~/.bashrc` stops early for non-interactive shells (for example `[[ $- != *i* ]] && return`), put the block above that line.
+     Otherwise cron does not get the values.
+
+   Start a new login shell and run the checks:
 
    ```bash
    podman info --format '{{.Host.CgroupManager}}'      # cgroupfs
+   # The environment of cron: <runtime-dir>, then the path of podman-compose.
+   env -i HOME="$HOME" SHELL=/bin/bash BASH_ENV="$HOME/.bashrc" PATH=/usr/bin:/bin bash -c 'echo $XDG_RUNTIME_DIR; command -v podman-compose'
    ```
 
 3. Run `podman system migrate` once:
