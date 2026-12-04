@@ -195,8 +195,6 @@ podman-compose -f compose.prod.yaml up -d db
 until podman-compose -f compose.prod.yaml exec db pg_isready -h 127.0.0.1 -U <POSTGRES_USER> -d <POSTGRES_DB>; do sleep 2; done
 # -d postgres: psql must start in another database than fms, because the script runs \connect fms.
 gunzip -c <install-dir>/backups/<YYYY-MM-DD>.pgsql.gz | podman-compose -f compose.prod.yaml exec -T db psql -U postgres -d postgres
-# The backup file sets the password of admin at backup time. Set the password of .env again.
-podman-compose -f compose.prod.yaml exec db psql -U postgres -d postgres -c "ALTER ROLE <POSTGRES_USER> PASSWORD '<POSTGRES_PASSWORD>'"
 # Apply the migrations that the backup does not have, while only db runs.
 podman-compose -f compose.prod.yaml run --rm --no-deps backend sh -c 'python manage.py migrate --noinput && python manage.py createinitialrevisions'
 podman-compose -f compose.prod.yaml up -d
