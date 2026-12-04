@@ -72,7 +72,8 @@ podman-compose -f compose.prod.yaml -f compose.dev.yaml exec dev bash
 ```
 
 - After a change to `.env`, run `podman-compose -f compose.prod.yaml -f compose.dev.yaml up -d` again.
-  It removes all containers of the stack and recreates them.
+  It recreates the containers whose compose configuration changed, and the running services that depend on them.
+- For the command that applies each kind of change, see ["Apply a change" in README.md](README.md#apply-a-change).
 - The data in the volumes stays.
 - To stop the development stack: `podman-compose -f compose.prod.yaml -f compose.dev.yaml down`.
 
@@ -85,7 +86,8 @@ To add a package to the backend, add it to `backend/requirements.txt`, then run 
 
 ```bash
 podman-compose -f compose.prod.yaml -f compose.dev.yaml build dev
-podman-compose -f compose.prod.yaml -f compose.dev.yaml up -d dev
+# --force-recreate: without it, `up` keeps the container of the old image.
+podman-compose -f compose.prod.yaml -f compose.dev.yaml up -d --force-recreate dev
 ```
 
 ### db container

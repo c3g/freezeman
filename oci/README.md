@@ -20,6 +20,7 @@ Contents:
 - [Layout](#layout)
 - [Production services](#production-services)
 - [FMS_ENV values](#fms_env-values)
+- [Apply a change](#apply-a-change)
 - [Useful podman and podman-compose commands](#useful-podman-and-podman-compose-commands)
 
 ## Overview
@@ -83,6 +84,38 @@ A reverse proxy on the host terminates TLS and passes the requests to `web` (see
 The `web` image gets `FMS_ENV` when it is built.
 `backend` reads it when it starts.
 After a change of `FMS_ENV` in `.env`, run `podman-compose -f compose.prod.yaml build web`, then `podman-compose -f compose.prod.yaml up -d --force-recreate`.
+
+## Apply a change
+
+`podman-compose up -d` recreates a container only when its compose configuration changes.
+It does not compare the image.
+After `build`, run `up -d --force-recreate <service>`, or the container keeps the old image.
+A recreate also recreates the running services that depend on the service: `dev` recreates `web-dev`, and `db` recreates all services.
+
+Production: follow ["Update to a new release" in ../DEPLOYMENT.md](../DEPLOYMENT.md#update-to-a-new-release).
+It builds all images and recreates all containers.
+
+Development: in the table, `<files>` is `-f compose.prod.yaml -f compose.dev.yaml`, plus your own override files, if you have some.
+Run `build` and `up` on the host, in `oci/`.
+Run the other commands in the `dev` shell (see ["Run the servers and the tests" in DEVELOPMENT.md](DEVELOPMENT.md#run-the-servers-and-the-tests)).
+
+| You change | Run | Why |
+|---|---|---|
+| Python code in `backend/` | Nothing | runserver reloads |
+| `frontend/src/` | Nothing | webpack reloads |
+| A migration (new, or from a pull) | `migrate`, then `createinitialrevisions` in `dev` | Migrations are manual |
+| `backend/static/`, the templates in `backend/fms_core/static/submission_templates/` | `collectstatic --noinput` in `dev` | `web-dev` serves `backend/staticfiles/` |
+| `frontend/package.json`, `frontend/package-lock.json` | `npm ci` in `dev`, then start `npm start` again | `node_modules` is a volume, so it stays after a recreate |
+| `backend/requirements.txt` | `podman-compose <files> build dev`, then `podman-compose <files> up -d --force-recreate dev` | The venv is in the image. A `pip install` in `dev` is lost at the next recreate |
+| `oci/Containerfile`, `oci/backend/*` | `podman-compose <files> build dev`, then `podman-compose <files> up -d --force-recreate dev` | The image has a copy of these files |
+| `oci/nginx/dev.conf.template` | `podman-compose <files> build web-dev`, then `podman-compose <files> up -d --force-recreate web-dev` | The image has a copy of this file |
+| `oci/db/Containerfile`, `backend/dependencies/pg_fzy` | `podman-compose <files> build db`, then `podman-compose <files> up -d --force-recreate db` | The image has a copy of these files. All services are recreated |
+| `oci/db/pg_hba.conf` | `podman-compose <files> restart db` | A bind mount. PostgreSQL reads it when it starts |
+| `oci/db/initdb/*` | Nothing for an existing database volume. Before a new volume: `podman-compose <files> build db` | The image has a copy of the scripts. They run only at the first start of a new volume |
+| `compose.prod.yaml`, `compose.dev.yaml`, your override files, `.env` | `podman-compose <files> up -d` | The compose configuration changes |
+| Pulled commits, and you do not know what changed | `podman-compose <files> build`, then `podman-compose <files> up -d --force-recreate` | This covers the image and compose rows above. Check the `migrate`, `collectstatic` and `npm ci` rows too |
+
+After a recreate of `dev`, start runserver and `npm start` again.
 
 ## Useful podman and podman-compose commands
 
