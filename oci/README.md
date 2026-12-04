@@ -92,30 +92,43 @@ It does not compare the image.
 After `build`, run `up -d --force-recreate <service>`, or the container keeps the old image.
 A recreate also recreates the running services that depend on the service: `dev` recreates `web-dev`, and `db` recreates all services.
 
-Production: follow ["Update to a new release" in ../DEPLOYMENT.md](../DEPLOYMENT.md#update-to-a-new-release).
-It builds all images and recreates all containers.
+The development images have no source: `dev` mounts the repository, and runserver and webpack reload it.
+The production images have a copy of the source, the frontend build and the static files (`web` copies them from `backend-prod`).
+So most changes need a `build` in production, but not in development.
 
-Development: in the table, `<files>` is `-f compose.prod.yaml -f compose.dev.yaml`, plus your own override files, if you have some.
-Run `build` and `up` on the host, in `oci/`.
-Run the other commands in the `dev` shell (see ["Run the servers and the tests" in DEVELOPMENT.md](DEVELOPMENT.md#run-the-servers-and-the-tests)).
+How to read the table:
 
-| You change | Run | Why |
-|---|---|---|
-| Python code in `backend/` | Nothing | runserver reloads |
-| `frontend/src/` | Nothing | webpack reloads |
-| A migration (new, or from a pull) | `migrate`, then `createinitialrevisions` in `dev` | Migrations are manual |
-| `backend/static/`, the templates in `backend/fms_core/static/submission_templates/` | `collectstatic --noinput` in `dev` | `web-dev` serves `backend/staticfiles/` |
-| `frontend/package.json`, `frontend/package-lock.json` | `npm ci` in `dev`, then start `npm start` again | `node_modules` is a volume, so it stays after a recreate |
-| `backend/requirements.txt` | `podman-compose <files> build dev`, then `podman-compose <files> up -d --force-recreate dev` | The venv is in the image. A `pip install` in `dev` is lost at the next recreate |
-| `oci/Containerfile`, `oci/backend/*` | `podman-compose <files> build dev`, then `podman-compose <files> up -d --force-recreate dev` | The image has a copy of these files |
-| `oci/nginx/dev.conf.template` | `podman-compose <files> build web-dev`, then `podman-compose <files> up -d --force-recreate web-dev` | The image has a copy of this file |
-| `oci/db/Containerfile`, `backend/dependencies/pg_fzy` | `podman-compose <files> build db`, then `podman-compose <files> up -d --force-recreate db` | The image has a copy of these files. All services are recreated |
-| `oci/db/pg_hba.conf` | `podman-compose <files> restart db` | A bind mount. PostgreSQL reads it when it starts |
-| `oci/db/initdb/*` | Nothing for an existing database volume. Before a new volume: `podman-compose <files> build db` | The image has a copy of the scripts. They run only at the first start of a new volume |
-| `compose.prod.yaml`, `compose.dev.yaml`, your override files, `.env` | `podman-compose <files> up -d` | The compose configuration changes |
-| Pulled commits, and you do not know what changed | `podman-compose <files> build`, then `podman-compose <files> up -d --force-recreate` | This covers the image and compose rows above. Check the `migrate`, `collectstatic` and `npm ci` rows too |
+- The `build`, `up`, `restart`, `stop` and `run` commands leave out `podman-compose <files>`.
+  Run them on the host, in `oci/`.
+  - Development: `<files>` is `-f compose.prod.yaml -f compose.dev.yaml`, plus your own override files, if you have some.
+  - Production: `<files>` is `-f compose.prod.yaml`.
+- "in `dev`": run the command in the `dev` shell (see ["Run the servers and the tests" in DEVELOPMENT.md](DEVELOPMENT.md#run-the-servers-and-the-tests)).
+- "Migration steps": step 4 of ["Update to a new release" in ../DEPLOYMENT.md](../DEPLOYMENT.md#update-to-a-new-release).
+  Stop `web` and `backend`, run `migrate` in a one-off `backend` container, then `up -d --force-recreate`.
+- A release in production: follow all of ["Update to a new release"](../DEPLOYMENT.md#update-to-a-new-release).
+  It builds all images and recreates all containers.
 
-After a recreate of `dev`, start runserver and `npm start` again.
+| You change | Development | Production | Why |
+|---|---|---|---|
+| Python code in `backend/` | Nothing | `build backend web`, then `up -d --force-recreate backend` | Development: runserver reloads. Production: the images have a copy |
+| `frontend/src/` | Nothing | `build web`, then `up -d --force-recreate web` | Development: webpack reloads. Production: the `web` image has the frontend build |
+| A migration (new, or from a pull) | `migrate`, then `createinitialrevisions` in `dev` | Migration steps | Migrations are manual |
+| `backend/static/`, the templates in `backend/fms_core/static/submission_templates/` | `collectstatic --noinput` in `dev` | `build backend web`, then `up -d --force-recreate backend` | Development: `web-dev` serves `backend/staticfiles/` of the repository. Production: the `backend-prod` build runs `collectstatic`, and `web` copies the result |
+| `frontend/package.json`, `frontend/package-lock.json` | `npm ci` in `dev`, then start `npm start` again | `build web`, then `up -d --force-recreate web` | Development: `node_modules` is a volume, so it stays after a recreate. Production: the frontend build runs `npm ci` |
+| `backend/requirements.txt` | `build dev`, then `up -d --force-recreate dev` | `build backend web`, then `up -d --force-recreate backend` | The venv is in the image. A `pip install` in a container is lost at the next recreate |
+| `oci/Containerfile` | `build dev web-dev`, then `up -d --force-recreate dev` | `build`, then `up -d --force-recreate` | All images come from this file |
+| `oci/backend/*` | `build dev`, then `up -d --force-recreate dev` | `build backend`, then `up -d --force-recreate backend` | The image has a copy of these files |
+| `oci/nginx/dev.conf.template` | `build web-dev`, then `up -d --force-recreate web-dev` | Nothing | The `web-dev` image has a copy of this file |
+| `oci/nginx/default.conf.template` | Nothing | `build web`, then `up -d --force-recreate web` | The `web` image has a copy of this file |
+| `oci/db/Containerfile`, `backend/dependencies/pg_fzy` | `build db`, then `up -d --force-recreate db` | Same as development | The image has a copy of these files. All services are recreated |
+| `oci/db/pg_hba.conf` | `restart db` | Same as development | A bind mount. PostgreSQL reads it when it starts |
+| `oci/db/initdb/*` | Nothing for an existing database volume. Before a new volume: `build db` | Same as development | The image has a copy of the scripts. They run only at the first start of a new volume |
+| `FMS_ENV` in `.env` | Nothing | `build web`, then `up -d --force-recreate` | Development: `dev` always uses `LOCAL` (`compose.dev.yaml`). Production: the `web` image gets `FMS_ENV` when it is built (see [FMS_ENV values](#fms_env-values)) |
+| `compose.prod.yaml`, `compose.dev.yaml`, your override files, the other values of `.env` | `up -d` | `up -d` | The compose configuration changes |
+| Pulled commits, and you do not know what changed | `build`, then `up -d --force-recreate`. Check the `migrate`, `collectstatic` and `npm ci` rows too | Follow ["Update to a new release"](../DEPLOYMENT.md#update-to-a-new-release) | Development: `build` covers only the image rows. Production: the release steps cover all the rows above |
+
+- `up -d --force-recreate backend` also recreates `web`, and `up -d --force-recreate dev` also recreates `web-dev`.
+- After a recreate of `dev`, start runserver and `npm start` again.
 
 ## Useful podman and podman-compose commands
 
