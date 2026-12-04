@@ -1,0 +1,202 @@
+# # FreezeMan development override
+#
+# This file changes compose.prod.yaml for development. It replaces `backend` and `web` with:
+#   dev      The production backend image plus Node 24, with the source bind-mounted from the
+#            host. uwsgi forwards each request to `manage.py runserver`. The developer starts
+#            runserver and `npm start`, and runs migrate, by hand.
+#   web-dev  nginx, the single entry, as `web` is in production. It passes /api/ to uwsgi and the
+#            other paths to the webpack dev server in `dev`.
+# Works with podman-compose on any OS (on macOS/Windows inside `podman machine`).
+#
+#   podman-compose -f compose.prod.yaml -f compose.dev.yaml up -d
+#   podman-compose -f compose.prod.yaml -f compose.dev.yaml exec dev bash
+#
+# FreezeMan: http://localhost:9000
+
+services:
+  db:
+    # pytest creates its own test database, so the app role gets CREATEDB (db/initdb/20-app-role.sh).
+    environment:
+      FMS_DB_CREATEDB: "true"
+
+    # Compose replaces `command` of compose.prod.yaml, so the log_timezone and hba_file flags are repeated.
+    # max_locks_per_transaction: pytest-xdist workers migrate their test databases at the same
+    # time, and migration 0055 changes 46 primary keys in one transaction. The default shared lock
+    # table (64 × max_connections) is too small and PostgreSQL stops with "out of shared memory".
+    # Cost: about 14 MB of shared memory. PostgreSQL 18 also fixes the problem with the defaults:
+    # its fast-path lock slots per connection scale with max_locks_per_transaction, so fewer locks
+    # use the shared table. On PostgreSQL 18 or later, the flag is probably not necessary.
+    command: ["postgres", "-c", "log_timezone=${TZ:-UTC}", "-c", "hba_file=/etc/postgresql/pg_hba.conf", "-c", "max_locks_per_transaction=512"]
+
+    # Publish the database port, so a host `psql` or a GUI client can connect to
+    # `localhost:<HOST_DB_PORT>`. The port in the container network stays 5432.
+    ports:
+      - "${HOST_DB_PORT:-5432}:5432"
+
+  # The development container, in place of the production service `backend`. It runs uwsgi (the
+  # `CMD` of the `dev` target), which forwards to runserver. In it, the developer runs `migrate`,
+  # `runserver` and `npm start` by hand (see DEVELOPMENT.md).
+  dev:
+    # Build the `dev` image of oci/Containerfile. It starts from the `backend-prod` stage.
+    image: localhost/freezeman-dev:latest
+    build:
+      context: ..
+      dockerfile: oci/Containerfile
+      target: dev
+      args:
+        # Path of the project in the container (x-build-root of compose.prod.yaml).
+        CONTAINER_FMS_ROOT: ${CONTAINER_FMS_ROOT:-/workspace/freezeman}
+
+    # No env_file, so the HOST_* settings of .env never reach the container. The Django settings
+    # repeat x-django-env of compose.prod.yaml (YAML anchors do not cross files).
+    # No FMS_RUN_INFO_PATH and similar: the Django defaults are in the repository mount.
+    environment:
+      FMS_ENV: LOCAL
+      FMS_DEBUG: "True"
+      # No value: if .env has no FMS_SECRET_KEY, the variable stays unset and Django uses the
+      # development key of settings.py. An empty value would stop Django.
+      FMS_SECRET_KEY:
+      FMS_HOST: ${FMS_HOST:-}
+      # Django writes fms.log in the mount of HOST_LOG_DIR below.
+      FMS_LOG_DIR: /var/log/fms
+      # A key with no value passes the value of .env, and leaves the variable unset if .env has
+      # none (see x-django-env in compose.prod.yaml).
+      FMS_EMAIL_HOST:
+      FMS_EMAIL_PORT:
+      FMS_EMAIL_FROM:
+      FMS_EMAIL_USER:
+      FMS_EMAIL_PASSWORD:
+      FMS_EMAIL_TLS:
+      TZ: ${TZ:-UTC}
+      PG_DATABASE: ${POSTGRES_DB:-fms}
+      PG_USER: ${POSTGRES_USER:-admin}
+      PG_PASSWORD: ${POSTGRES_PASSWORD}
+      PG_HOST: db
+      PG_PORT: "5432"
+      # psql in this container reads these (DEVELOPMENT.md: "Database access")
+      PGHOST: db
+      PGPORT: "5432"
+      PGDATABASE: ${POSTGRES_DB:-fms}
+      PGUSER: ${POSTGRES_USER:-admin}
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      # Fewer uwsgi workers than in production: one developer sends the requests.
+      UWSGI_PROCESSES: "2"
+
+    # Run the container as the host user, mapped to the image user `fms` (uid 1000), as `backend`
+    # does. Files written into the repository (fms.log, migrations, uploads) belong to the host
+    # user, and `fms` owns the venv, so `pip install` works.
+    userns_mode: keep-id:uid=1000,gid=1000
+
+    volumes:
+      # Mount the repository at CONTAINER_FMS_ROOT, so backend/fms/info.py and
+      # frontend/webpack.config.js find ../VERSION and .git as they do outside containers.
+      # backend/media, backend/triggers and backend/automations_work are in this mount, so they
+      # need no mount of their own.
+      - type: bind
+        source: ..
+        target: ${CONTAINER_FMS_ROOT:-/workspace/freezeman}
+        bind:
+          selinux: z
+          create_host_path: true
+      # Linux dependencies installed by the container, separate from the host's node_modules.
+      # Rootless podman creates the volume as the host user, and keep-id maps the host user to
+      # the container user, so `npm ci` can write to it.
+      - type: volume
+        source: frontend_node_modules
+        target: ${CONTAINER_FMS_ROOT:-/workspace/freezeman}/frontend/node_modules
+      - type: bind
+        source: ${HOST_LOG_DIR:?set HOST_LOG_DIR in .env to an absolute path}
+        target: /var/log/fms
+        bind:
+          selinux: z
+          create_host_path: true
+
+    # No published ports: web-dev is the entry. It connects to uwsgi (8000) and webpack (9000)
+    # in the container network.
+
+    logging:
+      driver: k8s-file
+      options:
+        path: ${HOST_LOG_DIR:?set HOST_LOG_DIR in .env to an absolute path}/dev.log
+
+    # The entrypoint waits until the database accepts connections.
+    depends_on:
+      db:
+        condition: service_started
+
+    restart: "no"
+
+    # catatonit runs as PID 1: it forwards SIGTERM to uwsgi and collects the processes that the
+    # developer starts with `exec` (npm, runserver) when they end.
+    init: true
+
+  # nginx of the development stack, in place of the production service `web`.
+  web-dev:
+    # Build the `web-dev` image of oci/Containerfile (nginx with oci/nginx/dev.conf.template).
+    image: localhost/freezeman-web-dev:${FMS_IMAGE_TAG:-latest}
+    build:
+      context: ..
+      dockerfile: oci/Containerfile
+      target: web-dev
+      args:
+        CONTAINER_FMS_ROOT: ${CONTAINER_FMS_ROOT:-/workspace/freezeman}
+
+    # Runtime: no proxy (see x-no-proxy in compose.prod.yaml).
+    environment:
+      HTTP_PROXY: ""
+      HTTPS_PROXY: ""
+      NO_PROXY: ""
+      http_proxy: ""
+      https_proxy: ""
+      no_proxy: ""
+      TZ: ${TZ:-UTC}
+
+    # Host port 9000, the URL of `npm start` outside containers, so developers keep their URL.
+    # Not HOST_HTTP_PORT: the local test of the production stack uses it, and both stacks can then
+    # run with one .env. To use another port, see the ports example of a personal override file.
+    ports:
+      - "${HOST_HTTP_ADDR:-127.0.0.1}:9000:8080"
+
+    # nginx serves the static files (backend/staticfiles, after collectstatic in `dev`) and the
+    # media files. It only reads them.
+    volumes:
+      - type: bind
+        source: ..
+        target: ${CONTAINER_FMS_ROOT:-/workspace/freezeman}
+        read_only: true
+        bind:
+          selinux: z
+      - type: bind
+        source: ${HOST_MEDIA_DIR:-../backend/media}
+        target: ${CONTAINER_FMS_ROOT:-/workspace/freezeman}/backend/media
+        read_only: true
+        bind:
+          selinux: z
+          create_host_path: true
+
+    # nginx exits if "dev" does not resolve at startup. The condition starts "dev" first, and
+    # restart: always is the fallback.
+    depends_on:
+      dev:
+        condition: service_started
+
+    logging:
+      driver: k8s-file
+      options:
+        path: ${HOST_LOG_DIR:?set HOST_LOG_DIR in .env to an absolute path}/web-dev.log
+
+    restart: always
+
+  # Turn off the production services. A service with a `profiles` list starts only when the
+  # profile is active, so `up -d` does not start these services.
+  backend:
+    # `dev` runs the backend.
+    profiles: ["prod"]
+
+  web:
+    # `web-dev` is the nginx of development.
+    profiles: ["prod"]
+
+# Declare the volume for the Linux `node_modules` of `dev`.
+volumes:
+  frontend_node_modules:
