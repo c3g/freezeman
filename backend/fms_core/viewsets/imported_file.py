@@ -15,7 +15,7 @@ from fms_core.serializers import ImportedFileSerializer
 from ._constants import _imported_file_filterset_fields
 
 
-class ImportedFileViewSet(viewsets.ModelViewSet):
+class ImportedFileViewSet(viewsets.ReadOnlyModelViewSet):
     queryset = ImportedFile.objects.all()
     serializer_class = ImportedFileSerializer
     pagination_class = None
@@ -38,7 +38,7 @@ class ImportedFileViewSet(viewsets.ModelViewSet):
         """
         queryset = self.get_queryset().filter(id=pk)
         filename = queryset.first().filename
-        file_path = os.path.join(settings.TEMPLATE_UPLOAD_PATH, filename)
+        file_path = os.path.join(settings.TEMPLATE_UPLOAD_PATH, os.path.basename(filename))
         
         try:
             with open(file_path, "rb") as file:
