@@ -118,8 +118,7 @@ const SampleEditContent = ({ sample, isAdding }) => {
     form.setFieldsValue({ ...sampleData })
     if (!isAdding) {
       checkContainer(sampleData.container)
-    }
-    else{
+    } else {
       form.setFieldsValue({ sample_kind: undefined })
     }
   }, []) // Do not specify dependencies - this should only run once.
