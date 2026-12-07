@@ -12,6 +12,8 @@ Container images and podman-compose configuration for FreezeMan.
 >
 > For development, use `-f compose.prod.yaml -f compose.dev.yaml` (see [DEVELOPMENT.md](DEVELOPMENT.md)).
 > A bare `podman-compose` (no `-f`) finds no compose file and stops. This is intentional: it prevents an accidental start of the production stack.
+>
+> Type `podman-compose` with a dash. `podman compose` with a space runs docker-compose if it is installed, unless `compose_providers` is set (see ["Set up podman without systemd" in ../PREREQUISITES.md](../PREREQUISITES.md#set-up-podman-without-systemd)).
 
 Contents:
 
@@ -138,6 +140,12 @@ podman-compose -f compose.prod.yaml logs -f backend                     # follow
 podman-compose -f compose.prod.yaml logs -f -n                          # follow the logs of all services, each line with its container name
 podman-compose -f compose.prod.yaml exec backend python manage.py shell  # Django shell in the backend
 podman-compose -f compose.prod.yaml exec db psql -U admin -d fms        # psql session on the fms database
+
+# Stop the stack from web to db, then remove the containers. `down` alone stops all containers at the
+# same time and does not follow depends_on (see "Stop the stack" in ../DEPLOYMENT.md).
+podman-compose -f compose.prod.yaml stop web
+podman-compose -f compose.prod.yaml stop backend
+podman-compose -f compose.prod.yaml down
 
 # Follow the logs of all services, each container in its own color. podman-compose has no --color option.
 # `freezeman` is the project name (`name:` in compose.prod.yaml).

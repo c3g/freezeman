@@ -31,6 +31,8 @@ Placeholders used in this guide:
 >   `podman-compose` reads `.env` in the directory of `compose.prod.yaml`.
 >
 > A bare `podman-compose` (no `-f`) finds no compose file and stops. This is intentional: it prevents an accidental start of the production stack.
+>
+> Type `podman-compose` with a dash. `podman compose` with a space runs docker-compose if it is installed, unless `compose_providers` is set (see ["Set up podman without systemd" in PREREQUISITES.md](PREREQUISITES.md#set-up-podman-without-systemd)).
 
 Run all steps as `<user>`.
 
@@ -42,6 +44,7 @@ Contents:
   - [Daily report](#daily-report)
 - [Routine deployments](#routine-deployments)
   - [Update to a new release](#update-to-a-new-release)
+  - [Stop the stack](#stop-the-stack)
   - [Database backups](#database-backups)
   - [Keep the base images up to date](#keep-the-base-images-up-to-date)
   - [Logs](#logs)
@@ -176,6 +179,22 @@ If the build fails, the old containers keep running.
 Set `FMS_IMAGE_TAG` back to the old version.
 If the migration fails, the stack stays down.
 
+## Stop the stack
+
+Stop the services one at a time, from `web` to `db`, then remove the containers:
+
+```bash
+podman-compose -f compose.prod.yaml stop web
+podman-compose -f compose.prod.yaml stop backend
+podman-compose -f compose.prod.yaml down
+```
+
+- `down` alone (podman-compose 1.5) stops all containers at the same time and does not follow `depends_on`.
+  `db` often stops before `backend`, and a request in progress then fails.
+  The data stays safe: PostgreSQL does a clean shutdown.
+- `down` keeps the database volume `freezeman_pgdata` and the log files in `<HOST_LOG_DIR>`.
+- To start the stack again, run `podman-compose -f compose.prod.yaml up -d`.
+
 ## Database backups
 
 ### Dump
@@ -188,8 +207,9 @@ podman-compose -f compose.prod.yaml exec -T db pg_dumpall -U postgres | gzip > <
 
 ### Restore
 
+First do [Stop the stack](#stop-the-stack).
+
 ```bash
-podman-compose -f compose.prod.yaml down
 podman volume rm freezeman_pgdata     # deletes the current database
 podman-compose -f compose.prod.yaml up -d db
 until podman-compose -f compose.prod.yaml exec db pg_isready -h 127.0.0.1 -U <POSTGRES_USER> -d <POSTGRES_DB>; do sleep 2; done

@@ -28,8 +28,9 @@ These steps need root.
 
 Run this section as `<user>`, after [Host requirements](#host-requirements).
 
-1. Use the `cgroupfs` cgroup manager and the `file` event logger.
-   If `~/.config/containers/containers.conf` exists, copy it to `containers.conf.bak` and merge the two keys into its `[engine]` section.
+1. Use the `cgroupfs` cgroup manager and the `file` event logger, and make podman-compose the only compose provider.
+   If `~/.config/containers/containers.conf` exists, copy it to `containers.conf.bak` and merge the three keys into its `[engine]` section.
+   Replace `<podman-compose-path>` with the output of `command -v podman-compose` (`/usr/bin/podman-compose` for the OS package).
 
    ```bash
    mkdir -p ~/.config/containers
@@ -39,8 +40,14 @@ Run this section as `<user>`, after [Host requirements](#host-requirements).
    cgroup_manager = "cgroupfs"
    # Podman writes its events to a file.
    events_logger = "file"
+   # `podman compose` (with a space) runs the first provider that it finds, and docker-compose comes
+   # first. This key makes it run podman-compose, also when docker-compose is installed.
+   compose_providers = ["<podman-compose-path>"]
    EOF
    ```
+
+   The FreezeMan commands use `podman-compose` (with a dash), which never runs docker-compose.
+   The key protects a person who types `podman compose`.
 
 2. Set `XDG_RUNTIME_DIR` in `~/.bashrc`.
    The shells of `<user>` and its cron jobs read this file (see ["Start at boot" in DEPLOYMENT.md](DEPLOYMENT.md#start-at-boot)).
@@ -70,6 +77,7 @@ Run this section as `<user>`, after [Host requirements](#host-requirements).
 
    ```bash
    podman info --format '{{.Host.CgroupManager}}'      # cgroupfs
+   podman compose version                              # the podman-compose version, not docker-compose
    # The environment of cron: <runtime-dir>, then the path of podman-compose.
    env -i HOME="$HOME" SHELL=/bin/bash BASH_ENV="$HOME/.bashrc" PATH=/usr/bin:/bin bash -c 'echo $XDG_RUNTIME_DIR; command -v podman-compose'
    ```
