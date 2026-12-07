@@ -18,8 +18,6 @@
   </b>
 </p>
 
-
-
 ## Installation
 
 ```bash
@@ -41,7 +39,7 @@ FreezeMan is licensed under the GNU LGPL version 3
 Portions copyright: Django Software Foundation and individual
 contributors to the Django project. See relevant licenses:
 
-  * `/backend/templates/admin/base_site.html`
+- `/backend/templates/admin/base_site.html`
 
 Portions copyright: Bojan Mihelac and individual contributors to the
 `django-import-export` project.
