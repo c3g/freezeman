@@ -15,7 +15,7 @@ from fms_core.serializers import ImportedFileSerializer
 from ._constants import _imported_file_filterset_fields
 
 
-class ImportedFileViewSet(viewsets.ModelViewSet):
+class ImportedFileViewSet(viewsets.ReadOnlyModelViewSet): # Peter Wilfahrt (p-w) contibution
     queryset = ImportedFile.objects.all()
     serializer_class = ImportedFileSerializer
     pagination_class = None
@@ -37,7 +37,7 @@ class ImportedFileViewSet(viewsets.ModelViewSet):
             Byte stream file. Typically either an excel or csv template file.
         """
         queryset = self.get_queryset().filter(id=pk)
-        filename = queryset.first().filename
+        filename = os.path.basename(queryset.first().filename) # Peter Wilfahrt (p-w) contibution
         file_path = os.path.join(settings.TEMPLATE_UPLOAD_PATH, filename)
         
         try:
