@@ -44,7 +44,7 @@ def data_row_ids_range(starting_row, df):
 
 
 def panda_values_to_str_list(row_data):
-    return ['' if x is None else str(x) for x in row_data.values.flatten().tolist()]
+    return ['' if x is None else str(x) for x in row_data.values.tolist()]
 
 
 def blank_and_nan_to_none(d: pd.DataFrame) -> pd.DataFrame:
