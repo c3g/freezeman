@@ -18,14 +18,13 @@
   </b>
 </p>
 
-
-
 ## Installation
 
 ```bash
 # Clone the repository
 git clone https://github.com/c3g/freezeman
 cd freezeman
+git config url."https://github.com/".insteadOf "git://github.com/"
 git submodule update --init --recursive
 ```
 
@@ -40,7 +39,7 @@ FreezeMan is licensed under the GNU LGPL version 3
 Portions copyright: Django Software Foundation and individual
 contributors to the Django project. See relevant licenses:
 
-  * `/backend/templates/admin/base_site.html`
+- `/backend/templates/admin/base_site.html`
 
-Portions copyright: Bojan Mihelac and individual contributors to the 
+Portions copyright: Bojan Mihelac and individual contributors to the
 `django-import-export` project.
