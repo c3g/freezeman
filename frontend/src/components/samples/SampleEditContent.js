@@ -119,6 +119,9 @@ const SampleEditContent = ({ sample, isAdding }) => {
     if (!isAdding) {
       checkContainer(sampleData.container)
     }
+    else{
+      form.setFieldsValue({ sample_kind: undefined })
+    }
   }, []) // Do not specify dependencies - this should only run once.
 
   // We need to know if the selected container requires coordinates, and to know that we
