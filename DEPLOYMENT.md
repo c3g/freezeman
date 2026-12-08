@@ -63,11 +63,12 @@ First do [PREREQUISITES.md](PREREQUISITES.md).
    git clone https://github.com/c3g/freezeman <install-dir>
    cd <install-dir>
    git checkout vX.Y.Z
-   git config url."https://github.com/".insteadOf "git://github.com/"
-   git submodule update --init --recursive
+   git -c url.https://github.com/.insteadOf=git://github.com/ submodule update --init --recursive
    cd oci
    cp .env.prod.example .env
    ```
+
+   The `-c` option rewrites the `git://` URLs of the submodules to HTTPS. See ["Installation" in README.md](README.md#installation).
 
 2. Personalize `.env` before the first start.
    The comments in the file tell what to set.
@@ -152,7 +153,7 @@ Test the release on a test host first.
    ```bash
    cd <install-dir>
    git fetch && git checkout vX.Y.Z
-   git submodule update --init --recursive
+   git -c url.https://github.com/.insteadOf=git://github.com/ submodule update --init --recursive
    cd oci
    sed -i "s/^FMS_IMAGE_TAG=.*/FMS_IMAGE_TAG=$(cat ../VERSION)/" .env
    ```

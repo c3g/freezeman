@@ -24,9 +24,13 @@
 # Clone the repository
 git clone https://github.com/c3g/freezeman
 cd freezeman
-git config url."https://github.com/".insteadOf "git://github.com/"
-git submodule update --init --recursive
+git -c url.https://github.com/.insteadOf=git://github.com/ submodule update --init --recursive
 ```
+
+The `.gitmodules` files use `git://` URLs, which GitHub no longer serves.
+The `-c` option rewrites them to HTTPS for this command, also in the nested submodules.
+Do not use `git config` for this rewrite: the submodule clones do not read the
+`.git/config` of this repository, so they still use `git://` and hang.
 
 Next, follow the instructions in [/backend/](./backend/) and
 [/frontend/](./frontend/).
