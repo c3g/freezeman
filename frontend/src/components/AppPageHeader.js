@@ -2,7 +2,7 @@ import React from "react";
 import { Row, Col, Typography, ConfigProvider, Space } from "antd";
 
 const style = {
-  background: "#d5dbdf",
+  background: "#edf3f7",
   borderBottom: "1px solid #ccc",
   padding: "1em",
 };
