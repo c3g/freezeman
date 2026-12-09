@@ -27,7 +27,7 @@ class ProjectViewSet(viewsets.ModelViewSet, TemplateActionsMixin):
         **_project_filterset_fields,
     }
 
-    ordering = ["-status", "name"]
+    ordering = ["-id"]
 
     template_action_list = [
         {
