@@ -6,6 +6,7 @@ import { useAppDispatch } from "../../hooks"
 import { Button, DatePicker, Flex, Form, Select, SelectProps, Space, Spin, Table, Tabs, Typography } from "antd"
 import AppPageHeader from '../AppPageHeader'
 import PageContent from '../PageContent'
+import PageContainer from "../PageContainer"
 import { Navigate, Route, Routes, useNavigate, useSearchParams } from 'react-router-dom'
 import dayjs, { Dayjs } from 'dayjs'
 import { notifyError } from '../../modules/notification/actions'
@@ -21,7 +22,7 @@ const DEFAULT_TIME_WINDOW = "Annually"
 export function Reports() {
     const [searchParams] = useSearchParams()
 
-    return <>
+    return <PageContainer>
         <AppPageHeader title={"Reports"}/>
         <PageContent>
             <Routes>
@@ -30,7 +31,7 @@ export function Reports() {
                 <Route path={"*"} element={<Navigate to={`${FORM_ROUTE}?${searchParams.toString()}`} replace/>} />
             </Routes>
         </PageContent>
-    </>
+    </PageContainer>
 }
 
 function ReportForm() {

@@ -5,6 +5,7 @@ const defaultStyle = {
   flex: "1",
   padding: "16px 24px 24px 24px",
   overflowY: "auto",
+  background: "#fafafa",
 };
 
 /**
