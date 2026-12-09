@@ -19,7 +19,7 @@ VALID_QC_FLAG_CHOICES = [PASSED, FAILED]
 STRANDEDNESS_CHOICES = ["Double stranded", "Single stranded"]
 # QC Instruments
 LIBRARY_QC_QUALITY_INSTRUMENTS = ["Caliper LabChip", "TapeStation", "Femto Pulse"]
-SAMPLE_QC_QUALITY_INSTRUMENTS = ['Agarose Gel', 'TapeStation', 'NanoDrop', 'Caliper LabChip', 'Tecan Absorbance', 'BioAnalyzer']
+SAMPLE_QC_QUALITY_INSTRUMENTS = ['Agarose Gel', 'TapeStation', 'NanoDrop', 'Caliper LabChip', 'Tecan Absorbance', 'BioAnalyzer', 'Femto Pulse']
 SAMPLE_QC_QUANTITY_INSTRUMENTS = ['PicoGreen', 'Qubit', 'NanoDrop', 'Caliper LabChip', 'Tecan Absorbance', 'BioAnalyzer', 'TapeStation']
 LIBRARY_QC_QUANTITY_INSTRUMENTS = ["qPCR", "Qubit", "PicoGreen"]
 VALID_NON_INSTRUMENTS = ["N/A - WGS Tagmentation"]
