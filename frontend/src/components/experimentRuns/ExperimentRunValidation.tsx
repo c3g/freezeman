@@ -1,4 +1,4 @@
-import { Button, Collapse, List, Popconfirm, Space, Typography, Layout } from 'antd'
+import { Button, Collapse, Listy, Popconfirm, Space, Typography, Layout } from 'antd'
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import { useAppDispatch, useAppSelector } from '../../hooks'
 import { useCurrentUser } from '../../hooks/useCurrentUser'
@@ -269,17 +269,16 @@ function LanePanel({ lane, canValidate, canReset, isValidationInProgress, setPas
             <FlexBar style={{ padding: '1em' }}>
                 {urlSet.size > 0 ? (
                     // Display the list of metrics url's associated with the lane's datasets.
-                    <List>
-                        {[...urlSet].map((url, index) => {
-                            return (
-                                <List.Item key={`URL-${index}`}>
-                                    <a style={{ fontSize: 'medium' }} href={url} rel="external noopener noreferrer" target="_blank">
-                                        View Run Metrics
-                                    </a>
-                                </List.Item>
-                            )
-                        })}
-                    </List>
+                    <Listy
+                            items={[...urlSet]}
+                            rowKey={url => url}
+                            styles={{ item: { padding: '12px 0' } }}
+                            itemRender={url => (
+                                <a style={{ fontSize: 'medium' }} href={url} rel="external noopener noreferrer" target="_blank">
+                                    View Run Metrics
+                                </a>
+                            )}
+                    />
                 ) : (
                     <Text italic>(Run metrics unavailable)</Text>
                 )}
