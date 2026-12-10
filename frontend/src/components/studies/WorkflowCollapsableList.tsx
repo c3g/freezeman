@@ -1,4 +1,4 @@
-import { Collapse, List, Table, Typography } from 'antd'
+import { Collapse, Listy, Empty, Table, Typography } from 'antd'
 import React from 'react'
 import { Workflow } from '../../models/frontend_models'
 import { createStructuredWorkflows } from './StructuredWorkflows'
@@ -35,18 +35,19 @@ const WorkflowCollapsableList = ({ workflows, selectedWorkflow, onChange }: Work
 				{
 					key: 'step-names',
 					label: workflow.name,
-					children: <List
-						dataSource={stepNames}
-						size="small"
-						renderItem={(item) => {
-							return <List.Item key={`${item.stepOrder}-${item.stepName}`}>
-								<span>
-									<Text strong={true} style={{fontSize: 16, marginRight: "0.6rem"}}>{item.stepOrder}</Text>
-									<Text>{item.stepName}</Text>
-								</span>
-							</List.Item>
-						}}
-					/>
+					children: stepNames.length > 0 ? (
+						<Listy
+							items={stepNames}
+							rowKey={item => `${item.stepOrder}-${item.stepName}`}
+							styles={{ item: { padding: '8px 16px' } }}
+							itemRender={item => (
+							<span>
+								<Text strong={true} style={{fontSize: 16, marginRight: "0.6rem"}}>{item.stepOrder}</Text>
+								<Text>{item.stepName}</Text>
+							</span>
+							)}
+						/>
+					) : (<Empty image={Empty.PRESENTED_IMAGE_SIMPLE} />)
 				}
 			]} />
 		)
