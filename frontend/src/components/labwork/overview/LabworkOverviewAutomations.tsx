@@ -1,4 +1,4 @@
-import { Typography, List, Collapse } from 'antd'
+import { Typography, Listy, Empty, Collapse } from 'antd'
 import React from 'react'
 import { LabworkSummary } from '../../../modules/labwork/models'
 import LabworkOverviewStep from './LabworkOverviewStep'
@@ -29,17 +29,19 @@ const LabworkOverviewAutomations = ({ summary, hideEmptySections}: LabworkAutoma
           key: "Automations",
           label: "Automations",
           extra: <Title level={4}>{countAutomation}</Title>,
-          children: <List
-            size="small"
-            dataSource={listData}
-            style={{ marginRight: '0.5rem' }}
-            renderItem={(item) => (
-              <List.Item>
-                <LabworkOverviewStep step={item} />
-              </List.Item>
-            )}
+          children: listData.length > 0 ? (
+          <Listy
+            items={listData}
+            rowKey="id"
+            styles={{
+              item: {
+                padding: '8px 0',
+                marginRight: '0.5rem',
+              },
+            }}
+            itemRender={(item) => <LabworkOverviewStep step={item} />}
           />
-        }]} />}
+          ) : ( <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} />)}]} />}
       </div>
 		</>
 	)
