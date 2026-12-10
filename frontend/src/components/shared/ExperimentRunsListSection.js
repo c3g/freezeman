@@ -1,7 +1,7 @@
 import React, { useEffect } from "react";
 import {connect} from "react-redux";
 
-import {List} from "antd";
+import {Listy,Empty,Spin} from "antd";
 import {Link} from "react-router-dom";
 import {list as listExperimentRuns} from "../../modules/experimentRuns/actions";
 import { useAppDispatch } from "../../hooks";
@@ -38,21 +38,28 @@ const ExperimentRunsListSection = ({
 
   return (
     <>
-        <List
-          bordered
-          dataSource={experimentRuns}
-          loading={!experimentRunsReady}
-          renderItem={experimentRun => (
-            <List.Item>
-              {`${experimentRun.start_date}  -  `}
-              <Link to={`/experiment-runs/${experimentRun.id}`}>
-                 {`[Experiment #${experimentRun.id}]  `}
-              </Link>
-              {runTypesByID[experimentRun.run_type]?.name}
-              {` (${instrumentsByID[experimentRun.instrument]?.name})`}
-            </List.Item>
-          )}
-        />
+        <Spin spinning={!experimentRunsReady}>
+            {experimentRuns.length > 0 ? (
+              <Listy
+                rowKey="id"
+                items={experimentRuns}
+                styles={{ item: { padding: "12px 24px" } }}
+
+                itemRender={experimentRun => (
+                  <>
+                    {`${experimentRun.start_date}  -  `}
+                    <Link to={`/experiment-runs/${experimentRun.id}`}>
+                       {`[Experiment #${experimentRun.id}]  `}
+                    </Link>
+                    {runTypesByID[experimentRun.run_type]?.name}
+                    {` (${instrumentsByID[experimentRun.instrument]?.name})`}
+                  </>
+                )}
+              />):!experimentRunsReady ? (
+                   <div style={{ minHeight: 53 }} />
+                ) : ( <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} />
+  )}
+</Spin>
     </>
   );
 };
