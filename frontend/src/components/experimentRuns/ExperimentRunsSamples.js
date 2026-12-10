@@ -76,46 +76,46 @@ const ExperimentRunsSamples = ({
     } else return []
   }
 
-return (
-  <>
-    <div style={{ paddingBlock: 12 }}>{renderListHeader(container)}</div>
-    {samplesData?.length > 0 ? (
-      <Listy
-        items={samplesData}
-        rowKey={sampleId => sampleId}
-        styles={{
-          item: {
-            padding: "12px 0",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-          },
-        }}
-        itemRender={(sampleId) => {
-          const id = withSample(samplesByID, sampleId, (sample) => sample.id, "Loading...")
-          const sample = samplesByID[id]
-          return (
-            <>
-              <div>
-                {sample ? (
-                  renderSample(sample, sampleKindsByID[sample.sample_kind]?.name)
-                ) : (
-                  <>
-                    <Link to={`/samples/${sampleId}`}> Sample </Link>{" "}
-                    <Text type="secondary">loading...</Text>
-                  </>
-                )}
-              </div>
-              <div>{renderPMsForSampleID(sampleId)}</div>
-            </>
-          )
-        }}
-      />
-    ) : (
-      <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} />
-    )}
-  </>
-)
+  return (
+    <>
+      <div style={{ paddingBlock: 12 }}>{renderListHeader(container)}</div>
+      {samplesData?.length > 0 ? (
+        <Listy
+          items={samplesData}
+          rowKey={(sampleId) => sampleId}
+          styles={{
+            item: {
+              padding: "12px 0",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+            },
+          }}
+          itemRender={(sampleId) => {
+            const id = withSample(samplesByID, sampleId, (sample) => sample.id, "Loading...")
+            const sample = samplesByID[id]
+            return (
+              <>
+                <div>
+                  {sample ? (
+                    renderSample(sample, sampleKindsByID[sample.sample_kind]?.name)
+                  ) : (
+                    <>
+                      <Link to={`/samples/${sampleId}`}> Sample </Link>{" "}
+                      <Text type="secondary">loading...</Text>
+                    </>
+                  )}
+                </div>
+                <div>{renderPMsForSampleID(sampleId)}</div>
+              </>
+            )
+          }}
+        />
+      ) : (
+        <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} />
+      )}
+    </>
+  )
 }
 
 export default connect(mapStateToProps, actionCreators)(ExperimentRunsSamples)
