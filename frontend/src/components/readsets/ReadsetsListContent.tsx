@@ -68,9 +68,10 @@ const ReadsetsListContent = ({ dataset, laneValidationStatus, refreshDataset }: 
         dispatch(ReadsetTableActions.listPage(1))
     }, [dataset.id, dispatch])
 
+    const [isLoading, setIsLoading] = useState<boolean>(false)
     const laneValidated = laneValidationStatus === ValidationStatus.PASSED || laneValidationStatus === ValidationStatus.FAILED
-    // admins can always update release status if the dataset is validated
-    const canUpdateReleaseStatus = laneValidated && (!dataset.latest_release_update || isAdmin)
+    // admins can always update release status if the dataset is validated as long as the status is not being changed (isLoading)
+    const canUpdateReleaseStatus = laneValidated && (!dataset.latest_release_update || isAdmin) && !isLoading
 
     const releaseStatusManager = useReleaseStatusManager(dataset.id)
 
@@ -179,8 +180,10 @@ const ReadsetsListContent = ({ dataset, laneValidationStatus, refreshDataset }: 
             : <Popconfirm
                 title={popconfirmTitle}
                 onConfirm={async () => {
+                    setIsLoading(true)
                     await releaseStatusManager.updateReleaseStatus()
                     await refreshDataset()
+                    setIsLoading(false)
                 }}
                 disabled={!saveChangesEnabled}
                 icon={null}
