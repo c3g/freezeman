@@ -3,7 +3,9 @@ import {connect} from "react-redux";
 import {useNavigate, useLocation} from "react-router-dom";
 import {
   Descriptions,
-  List,
+  Listy,
+  Empty,
+  Spin,
   Collapse,
   Tag,
   Table,
@@ -145,13 +147,18 @@ const IndicesValidationResult = ({
         <Descriptions.Item label="Indices with collision (distance <= threshold)" size={'default'}>
           <Collapse>
             <Panel header="Expand collision list" key="1">
-              <List
-                size="small"
-                bordered
-                dataSource={collisions}
-                renderItem={item => <List.Item>{item.value}</List.Item>}
-                loading={isFetching}
-              />
+              <Spin spinning={isFetching}>
+                 {collisions.length > 0 ? (
+                  <Listy
+                    items={collisions}
+                    rowKey="key"
+                    styles={{ item: { padding: '8px 16px' } }}
+                    itemRender={item => item.value}
+                  />
+                  ) : (
+                   isFetching ? (<div style={{ minHeight: 53 }} />) : ( <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} />)
+                    )}
+              </Spin>
             </Panel>
           </Collapse>
         </Descriptions.Item>
