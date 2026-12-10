@@ -7,6 +7,7 @@ import { FMSProject, FMSParentProject } from "../../models/fms_api_models"
 import api from "../../utils/api"
 
 import PageContent from "../PageContent"
+import PageContainer from "../PageContainer"
 
 import { useAppDispatch } from "../../hooks"
 
@@ -237,7 +238,7 @@ const ExternalProjectsPage = () => {
   }, [fetchParentProjectsWithInternalProjects])
 
   return (
-    <>
+    <PageContainer>
       <AppPageHeader title="Projects by External ID" />
 
       <PageContent>
@@ -282,7 +283,7 @@ const ExternalProjectsPage = () => {
           }}
         />
       </PageContent>
-    </>
+    </PageContainer>
   )
 }
 

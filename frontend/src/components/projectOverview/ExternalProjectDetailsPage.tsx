@@ -6,6 +6,7 @@ import useHashURL from "../../hooks/useHashURL"
 import AppPageHeader from "../AppPageHeader"
 import EditButton from "../EditButton"
 import PageContent from "../PageContent"
+import PageContainer from "../PageContainer"
 import TrackingFieldsContent from "../TrackingFieldsContent"
 
 import ProjectSubmissionsTab from "./ProjectSubmissionsTab"
@@ -98,7 +99,7 @@ const ExternalProjectDetailsPage = () => {
       : projectName
 
   return (
-    <>
+    <PageContainer>
       <AppPageHeader
         title={
           parentProject
@@ -143,7 +144,7 @@ const ExternalProjectDetailsPage = () => {
           ]}
         />
       </PageContent>
-    </>
+    </PageContainer>
   )
 }
 
