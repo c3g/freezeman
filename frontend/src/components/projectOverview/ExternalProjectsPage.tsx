@@ -127,7 +127,7 @@ const ExternalProjectsPage = () => {
         ),
       },
       {
-        title: "External Project Name",
+        title: "Parent Project Name",
         dataIndex: "name",
         key: "external_project_name",
         filteredValue: filters[EXTERNAL_PROJECT_NAME_FILTER_KEY]?.value
@@ -239,7 +239,7 @@ const ExternalProjectsPage = () => {
 
   return (
     <PageContainer>
-      <AppPageHeader title="Projects by External ID" />
+      <AppPageHeader title="Parent Projects" />
 
       <PageContent>
         <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 8 }}>
@@ -279,7 +279,7 @@ const ExternalProjectsPage = () => {
           pagination={{
             pageSize: 20,
             showSizeChanger: false,
-            showTotal: (total, range) => `${range[0]}-${range[1]} of ${total} external IDs`,
+            showTotal: (total, range) => `${range[0]}-${range[1]} of ${total}`,
           }}
         />
       </PageContent>

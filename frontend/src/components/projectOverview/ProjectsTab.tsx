@@ -11,12 +11,12 @@ import { useCreateCsvExportFunction } from "./useCsvExport"
 import { ProjectOverviewExportButtonData } from "./types"
 import ProjectOverviewExportButton from "./ProjectOverviewExportButton"
 
-interface ProjectSubmissionsTabProps {
+interface ProjectsTabProps {
   projectIDs: number[]
   externalID: string
 }
 
-const submissionColumns = [
+const projectColumns = [
   {
     title: "ID",
     dataIndex: "id",
@@ -24,7 +24,7 @@ const submissionColumns = [
     render: (id: number) => <Link to={`/projects/${id}#overview`}>{id}</Link>,
   },
   {
-    title: "Project Submissions Names",
+    title: "Project Name",
     dataIndex: "name",
     key: "name",
     render: (name: string, project: FMSProject) => (
@@ -64,7 +64,7 @@ const submissionColumns = [
   },
 ]
 
-const ProjectSubmissionsTab = ({ projectIDs, externalID }: ProjectSubmissionsTabProps) => {
+const ProjectsTab = ({ projectIDs, externalID }: ProjectsTabProps) => {
   const dispatch = useAppDispatch()
   const [fetchedProjects, setFetchedProjects] = useState<FMSProject[]>([])
   const [isLoading, setIsLoading] = useState(false)
@@ -130,7 +130,7 @@ const ProjectSubmissionsTab = ({ projectIDs, externalID }: ProjectSubmissionsTab
   const generateCsvContent = useCreateCsvExportFunction(exportProjects)
 
   if (!isLoading && internalProjects.length === 0) {
-    return <Empty description={`No project submissions found for ${externalID}`} />
+    return <Empty description={`No project found for ${externalID}`} />
   }
 
   const exportButtonData: ProjectOverviewExportButtonData = {
@@ -154,7 +154,7 @@ const ProjectSubmissionsTab = ({ projectIDs, externalID }: ProjectSubmissionsTab
         bordered
         rowKey="id"
         dataSource={internalProjects}
-        columns={submissionColumns}
+        columns={projectColumns}
         loading={isLoading}
         scroll={{ y: "55vh" }}
         pagination={{
@@ -167,4 +167,4 @@ const ProjectSubmissionsTab = ({ projectIDs, externalID }: ProjectSubmissionsTab
   )
 }
 
-export default ProjectSubmissionsTab
+export default ProjectsTab

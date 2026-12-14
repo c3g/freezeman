@@ -78,7 +78,7 @@ const ExternalProjectEditPage = () => {
         form.setFieldsValue(response.data)
       })
       .catch(() => {
-        if (!cancelled) setError("Unable to fetch the external project")
+        if (!cancelled) setError("Unable to fetch the parent project")
       })
       .finally(() => {
         if (!cancelled) setIsLoading(false)
@@ -96,7 +96,7 @@ const ExternalProjectEditPage = () => {
     setNonFieldErrors([])
     try {
       await dispatch(api.parentProjects.update({ id: parentProject.id, ...values }))
-      message.success("External project updated")
+      message.success("Parent project updated")
       navigate(detailsURL)
     } catch (err) {
       const data = (err as { data?: Record<string, unknown> } | undefined)?.data
@@ -109,7 +109,7 @@ const ExternalProjectEditPage = () => {
           errors: Array.isArray(errors) ? errors.map(String) : [String(errors)],
         })),
       )
-      if (!data) setError("Unable to update the external project")
+      if (!data) setError("Unable to update the parent project")
     } finally {
       setIsSubmitting(false)
     }
@@ -118,7 +118,7 @@ const ExternalProjectEditPage = () => {
   return (
     <>
       <AppPageHeader
-        title={`Update External Project${parentProject ? ` ${parentProject.name}` : ""}`}
+        title={`Update Parent Project${parentProject ? ` ${parentProject.name}` : ""}`}
       />
       <PageContent loading={isLoading}>
         {error && <Alert type="error" title={error} style={{ marginBottom: 16 }} />}

@@ -9,7 +9,7 @@ import PageContent from "../PageContent"
 import PageContainer from "../PageContainer"
 import TrackingFieldsContent from "../TrackingFieldsContent"
 
-import ProjectSubmissionsTab from "./ProjectSubmissionsTab"
+import ProjectsTab from "./ProjectsTab"
 import ProjectReadSetsTab from "./ProjectReadSetsTab"
 
 import api from "../../utils/api"
@@ -18,7 +18,7 @@ import { useAppDispatch } from "../../hooks"
 import { useParams, useNavigate } from "react-router-dom"
 import { FMSParentProject } from "../../models/fms_api_models"
 
-const MAX_PROJECT_NAME_LENGTH = 60
+const MAX_PROJECT_NAME_LENGTH = 100
 
 // Convertit en nombre l’ID du projet parent reçu dans l’URL.
 const parseParentProjectID = (parentProjectID: string): number => {
@@ -103,8 +103,8 @@ const ExternalProjectDetailsPage = () => {
       <AppPageHeader
         title={
           parentProject
-            ? `Project Overview: ${displayedProjectName} (External ID: ${externalID})`
-            : "Project Overview"
+            ? `Parent Overview: ${displayedProjectName}`
+            : "Parent Overview"
         }
         extra={
           parentProject && (
@@ -131,7 +131,7 @@ const ExternalProjectDetailsPage = () => {
               label: `Projects (${internalProjectIDs.length})`,
               key: "projects",
               children: parentProject && (
-                <ProjectSubmissionsTab projectIDs={internalProjectIDs} externalID={externalID} />
+                <ProjectsTab projectIDs={internalProjectIDs} externalID={externalID} />
               ),
             },
             {
