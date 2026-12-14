@@ -84,11 +84,13 @@ function ExternalIDReadSetDashboard({ parentProjectId }: { parentProjectId: numb
             <Card size="small" styles={{ body: { padding: "8px 12px" } }}>
               <Statistic
                 title="Reads"
-                value={ summary.nb_reads >= 1000000000000 ?
-                        `${(summary.nb_reads / 1_000_000_000_000).toFixed(1)} T` :
-                        summary.nb_reads >= 1000000000 ?
-                        `${(summary.nb_reads / 1_000_000_000).toFixed(1)} G` : 
-                        `${(summary.nb_reads / 1_000_000).toFixed(1)} M`}
+                value={
+                  summary.nb_reads >= 1000000000000
+                    ? `${(summary.nb_reads / 1_000_000_000_000).toFixed(1)} T`
+                    : summary.nb_reads >= 1000000000
+                      ? `${(summary.nb_reads / 1_000_000_000).toFixed(1)} G`
+                      : `${(summary.nb_reads / 1_000_000).toFixed(1)} M`
+                }
                 prefix={<DatabaseOutlined style={iconStyle("#2f54eb", "#f0f5ff")} />}
               />
             </Card>
@@ -193,14 +195,20 @@ function ExternalIDReadSetDashboard({ parentProjectId }: { parentProjectId: numb
                       <Text>Complete QC Metrics</Text>
                       <Progress
                         size="small"
-                        percent={Math.round((summary.complete_count / summary.total_readsets) * 100)}
+                        percent={Math.round(
+                          (summary.complete_count / summary.total_readsets) * 100,
+                        )}
                         strokeColor="#2fbd5b"
                       />
 
                       <Text>Missing QC Metrics</Text>
                       <Progress
                         size="small"
-                        percent={Math.round(((summary.total_readsets - summary.complete_count) / summary.total_readsets) * 100)}
+                        percent={Math.round(
+                          ((summary.total_readsets - summary.complete_count) /
+                            summary.total_readsets) *
+                            100,
+                        )}
                         strokeColor="#faad14"
                       />
                     </Space>
