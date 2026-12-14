@@ -148,12 +148,6 @@ python ./manage.py test -v 2
       `staticfiles/` directory
     * `./manage.py migrate` - Migrates the database to the latest version
 
-
-## Database diagram
-
-[Database Schema Diagram](https://dbdiagram.io/d/FMS-DB-v5-9-604aa285fcdcb6230b23c0e7)
-
-
 ## pg_fzy
 
 The `pg_fzy` extension is a PostgreSQL C extension that implements the fzy
@@ -209,3 +203,6 @@ a specific migration file, `0039_v3_9_0.py`:
 ```
 python ./manage.py migrate fms_core 0039
 ```
+## Database diagram
+
+![Database Schema Diagram](Freezeman_version_6_0_0.png)
