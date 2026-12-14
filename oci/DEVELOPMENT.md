@@ -37,6 +37,20 @@ Development works on any OS with podman and podman-compose.
 - Ubuntu: [install Podman](https://podman.io/docs/installation#ubuntu).
 - All systems: [install podman-compose](https://github.com/containers/podman-compose#installation).
 
+On Windows and macOS, podman runs the containers in a Linux virtual machine.
+The installation of Podman does not create this machine.
+Create and start it once:
+
+```bash
+podman machine init
+podman machine start
+# The machine is ready when its LAST UP column shows "Currently running".
+podman machine list
+```
+
+The machine must run before each `podman` or `podman-compose` command.
+After a reboot of the computer, run `podman machine start` again.
+
 ## Services
 
 | Service | Image | What it runs |
@@ -57,6 +71,13 @@ Development works on any OS with podman and podman-compose.
   ```
 
 ## Start the development stack
+
+Go to the `oci` directory of your checkout.
+`.env.dev.example` is in this directory, and the commands below run in it:
+
+```bash
+cd <install-dir>/oci
+```
 
 If you do not have `.env` yet, run `cp .env.dev.example .env`.
 Set `HOST_LOG_DIR` in `.env` to the absolute path of `logs` in your checkout, for example `HOST_LOG_DIR=/home/me/freezeman/logs`.
