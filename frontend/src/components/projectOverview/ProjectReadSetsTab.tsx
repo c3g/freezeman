@@ -351,17 +351,17 @@ function ProjectReadsetsTable({ parentProjectID }: { parentProjectID: FMSId }) {
   return (
     <>
       <Flex justify={"flex-end"} gap={"small"} align={"center"}>
-        <ExportButton
-          exportType={"To CSV"}
-          exportFunction={exportFunctions}
-          filename={`Project_Readsets`}
-          itemsCount={totalCount}
-        />
         <FiltersBar
           filters={filterSet}
           clearFilters={() => {
             setFilters({})
           }}
+        />
+        <ExportButton
+          exportType={"To CSV"}
+          exportFunction={exportFunctions}
+          filename={`Project_Readsets`}
+          itemsCount={totalCount}
         />
       </Flex>
       <ConfigProvider
