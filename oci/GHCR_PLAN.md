@@ -42,8 +42,8 @@ The images already build from a clean checkout. The Containerfiles need no chang
 10. Secrets stay runtime-only. Do not pass a secret as a build argument or put one in an image: the packages are public.
     The servers keep `oci/.env` and the `environment:` keys of `compose.prod.yaml` as they are. This plan does not change how secrets reach the containers.
     The only new secret is a read-only pull token on each server if the packages stay private (complication 7). The workflow uses only `GITHUB_TOKEN`.
-11. The image workflow tests the built image after a merge, before the push. Keep `.github/workflows/backend.yml` as it is: it tests the source on pull requests and has a manual "Run workflow" button.
-    So pytest runs twice for a change in `backend/`: on the pull request (`backend.yml`) and after the merge (`images.yml`). The second run checks the image that the servers pull.
+11. The image workflow tests the built image after a merge, before the push. Keep `.github/workflows/backend.yml` as it is: it runs only from its manual "Run workflow" button (branch `backend-ci-manual-run`).
+    So the image test is the only automatic backend test. It runs once for each push to `master` or `qc` and each release tag, on the image that the servers pull.
     If the image test fails, the run pushes no image, so the servers keep the last good image until a fix is merged.
     Check on the first run: the image runs as `fms`, and without `FMS_LOG_DIR` Django writes `fms.log` in the working directory. If `fms` cannot write there, set `FMS_LOG_DIR=/tmp`.
     Tests that write to `media/`, `triggers/` or `automations_work/` need a writable mount.
