@@ -5,6 +5,8 @@ on:
     branches: [ "master", "qc" ]
     paths:
       - 'backend/**'
+  # "Run workflow" button in the Actions tab, to run the tests on any branch without a pull request.
+  workflow_dispatch:
 
 jobs:
   test:
