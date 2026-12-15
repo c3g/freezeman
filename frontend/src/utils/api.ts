@@ -437,11 +437,12 @@ const api = {
         { ...options, step__id__in: stepId, group_by: groupBy },
         { sample__id__in },
       ),
-    listSamplesAtStep: (stepId: FMSId, options?: QueryParams, sample__id__in?: FMSId[]) =>
+    listSamplesAtStep: (stepId: FMSId, options?: QueryParams, sample__id__in?: FMSId[], abort = false) =>
       filteredpost<JsonResponse<FMSPagedResultsReponse<FMSSampleNextStep>>>(
         "/sample-next-step/list_post/",
         { limit: 100000, ...options, step__id__in: stepId },
         { sample__id__in },
+        { abort }
       ),
     prefill: {
       templates: (protocolId) => get("/sample-next-step/list_prefills/", { protocol: protocolId }),

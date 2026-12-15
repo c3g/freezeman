@@ -162,7 +162,7 @@ export function loadSampleNextStepsAtStep(stepID: FMSId, pageNumber: number, pag
     }
 
     return await dispatch(
-      networkAction(LIST, api.sampleNextStep.listSamplesAtStep(stepID, options), { meta }),
+      networkAction(LIST, api.sampleNextStep.listSamplesAtStep(stepID, options, undefined, true), { meta }),
     )
   }
 }

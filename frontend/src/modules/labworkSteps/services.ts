@@ -4,13 +4,13 @@ import { CoordinateSortDirection } from "./models"
 
 // Default sorting keys for a prefilled template. By default, the lab wants samples grouped
 // by plate and sorted by coordinate.
- 
+
 export function getCoordinateOrderingParams(sort: CoordinateSortDirection) {
 	if (sort.orientation === 'column') {
 		return sort.order === 'descend' ?
 		'ordering_container_name,-ordering_container_coordinate_column,-ordering_container_coordinate_row'
 		:
-		'ordering_container_name,ordering_container_coordinate_column,ordering_container_coordinate_row' 
+		'ordering_container_name,ordering_container_coordinate_column,ordering_container_coordinate_row'
 	} else {
 		return sort.order === 'descend' ?
 		'ordering_container_name,-ordering_container_coordinate_row,-ordering_container_coordinate_column'
@@ -21,19 +21,19 @@ export function getCoordinateOrderingParams(sort: CoordinateSortDirection) {
 
 /**
  * Refresh the list of selected samples in a labwork step.
- * 
+ *
  * Samples may change workflow step at any time, as other users in the lab could be changing samples in the workflow.
- * 
+ *
  * This function sends the list of selected samples to the backend, and the backend returns whichever samples
  * are still at the expected step. If any samples have changed step (or have been removed from a study) then
  * they will be removed from the list.
- * 
+ *
  * The samples are returned in sorted order.
- * 
- * @param token 
- * @param stepID 
- * @param sampleIDs 
- * @returns 
+ *
+ * @param token
+ * @param stepID
+ * @param sampleIDs
+ * @returns
  */
 export async function refreshSelectedSamplesAtStep(token: string, stepID: FMSId, sampleIDs: FMSId[], direction: CoordinateSortDirection) {
 	if (sampleIDs.length > 0) {
@@ -43,16 +43,16 @@ export async function refreshSelectedSamplesAtStep(token: string, stepID: FMSId,
 				limit: sampleIDs.length,
 				ordering: getCoordinateOrderingParams(direction)
 			}
-			const reply = await withToken(token, api.sampleNextStep.listSamplesAtStep)(stepID, options, sampleIDs)
+			const reply = await withToken(token, api.sampleNextStep.listSamplesAtStep)(stepID, options, sampleIDs, true)
 			const response = reply.data
 			if (response.count > 0) {
 				const refreshSampleIDs = response.results.map(nextStep => nextStep.sample)
 				return refreshSampleIDs
-			} 
+			}
 		} catch(err) {
 			console.error(`Error refreshing selected samples at step ${stepID}`, err)
 		}
 	}
-	
+
 	return []
 }
