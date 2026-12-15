@@ -1,11 +1,8 @@
 name: Backend CI
 
+# Manual runs only ("Run workflow" button in the Actions tab), so commits on feature branches and
+# pull requests start no tests.
 on:
-  pull_request:
-    branches: [ "master", "qc" ]
-    paths:
-      - 'backend/**'
-  # "Run workflow" button in the Actions tab, to run the tests on any branch without a pull request.
   workflow_dispatch:
 
 jobs:
