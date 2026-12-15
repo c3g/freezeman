@@ -39,6 +39,9 @@ The images already build from a clean checkout. The Containerfiles need no chang
 7. The first push creates private packages in the `c3g` organization. An organization administrator must make them public, so the servers pull with no login. Otherwise each server needs a read-only token in the podman auth file.
 8. The servers need outbound access on port 443 to `ghcr.io` and `pkg-containers.githubusercontent.com`. If a server uses a proxy or an allow list, add these domains.
 9. A tag build must check that the tag is `v` plus the content of `VERSION`. If not, the job stops.
+10. Secrets stay runtime-only. Do not pass a secret as a build argument or put one in an image: the packages are public.
+    The servers keep `oci/.env` and the `environment:` keys of `compose.prod.yaml` as they are. This plan does not change how secrets reach the containers.
+    The only new secret is a read-only pull token on each server if the packages stay private (complication 7). The workflow uses only `GITHUB_TOKEN`.
 
 ## Steps
 
@@ -67,6 +70,8 @@ The images already build from a clean checkout. The Containerfiles need no chang
    - Organization administrator: after the first push, make the three packages public.
    - Network team: allow the GHCR domains where a server has an allow list or a proxy.
 6. Optional: a cleanup job (`actions/delete-package-versions`) that keeps the last N `sha-*` versions of each package.
+7. Optional follow-up, not in this plan: file-based secrets (compose `secrets:` or `podman secret`) with `*_FILE` support in `backend/fms/settings.py`, `oci/backend/entrypoint.py` and `oci/db/initdb/20-app-role.sh`.
+   Then `podman inspect` and child processes no longer see the secrets. Check first that podman-compose 1.5 (Rocky 9.6) supports `secrets:`.
 
 ## Verification
 
@@ -102,7 +107,8 @@ oci/.env.prod.example, DEPLOYMENT.md, PREREQUISITES.md, oci/README.md. Remove
 oci/GHCR_PLAN.md in the same pull request when the work is done.
 
 Rules: use podman, not Docker. Do not change the Containerfiles unless a step needs it. Do not
-push images from a local machine. Do not run a full stack locally without approval.
+push images from a local machine. Do not run a full stack locally without approval. Do not pass
+secrets as build arguments.
 
 Verification: follow "Verification" in the plan. Report the CI job times and the result of each step.
 ```
