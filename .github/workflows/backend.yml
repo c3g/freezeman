@@ -1,12 +1,21 @@
 name: Backend CI
 
-# Manual runs only ("Run workflow" button in the Actions tab), so commits on feature branches and
-# pull requests start no tests.
+# The tests run in the merge queue ("Merge when ready" on the pull request) and from the
+# "Run workflow" button in the Actions tab. Commits on feature branches and pull requests start no tests.
 on:
   workflow_dispatch:
+  merge_group:
+    types: [checks_requested]
+    branches: [ "master", "qc" ]
+  # The merge queue requires the check "test", and a pull request joins the queue only when its
+  # required checks pass. Here the job skips, and GitHub counts a job skipped by `if:` as a success.
+  # Do not add a `paths` filter: a workflow skipped by a path filter leaves the check pending forever.
+  pull_request:
+    branches: [ "master", "qc" ]
 
 jobs:
   test:
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
 
     # Service containers to run alongside the host runner
