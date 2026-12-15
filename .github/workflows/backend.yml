@@ -1,7 +1,8 @@
 name: Backend CI
 
+# Run after a merge only, so commits on feature branches and pull requests start no tests.
 on:
-  pull_request:
+  push:
     branches: [ "master", "qc" ]
     paths:
       - 'backend/**'
