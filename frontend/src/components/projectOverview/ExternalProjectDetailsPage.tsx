@@ -101,11 +101,7 @@ const ExternalProjectDetailsPage = () => {
   return (
     <PageContainer>
       <AppPageHeader
-        title={
-          parentProject
-            ? `Parent Overview: ${displayedProjectName}`
-            : "Parent Overview"
-        }
+        title={parentProject ? `Parent Overview: ${displayedProjectName}` : "Parent Overview"}
         extra={
           parentProject && (
             <EditButton url={`/external-projects-overview/${parentProject.id}/update`} />
