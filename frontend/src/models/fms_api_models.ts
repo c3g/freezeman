@@ -631,6 +631,7 @@ export interface FMSUser extends FMSTrackedModel {
 
 export interface FMSProfilePreferences {
   "table.sample.page-limit": number
+  "labwork.sample.platform-filter": [string]
 }
 export interface FMSProfile extends FMSTrackedModel {
   id: FMSId // Profile ID
@@ -641,6 +642,7 @@ export interface FMSProfile extends FMSTrackedModel {
 export interface FMSWorkflow extends FMSTrackedModel {
   name: string // Workflow name
   structure: string // Workflow structure name
+  platform_id: FMSId // Platform for the experiment run
   steps_order: WorkflowStepOrder[] // Workflow step order objects
 }
 

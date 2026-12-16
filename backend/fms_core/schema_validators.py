@@ -241,8 +241,9 @@ PREFERENCES_SCHEMA = {
     "description": "Schema used to define user's preferences.",
     "type": "object",
     "properties": {
-        "table.sample.page-limit": {"type": "integer", "minimum": 1}
+        "table.sample.page-limit": {"type": "integer", "minimum": 1},
+        "labwork.sample.platform-filter": {"type": "array", "items": {"type":"string"}}
     },
-    "required": ["table.sample.page-limit"],
+    "required": ["table.sample.page-limit", "labwork.sample.platform-filter"],
 }
 PREFERENCES_VALIDATOR = JsonSchemaValidator(PREFERENCES_SCHEMA)
