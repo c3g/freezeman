@@ -1,4 +1,6 @@
 import reversion
+import json
+
 
 from django.contrib.auth import get_user_model
 import django.db.models.deletion
@@ -50,6 +52,23 @@ def add_workflow_platform(apps, schema_editor):
             workflow.save()
             reversion.add_to_revision(workflow)
 
+def update_default_profile(apps, schema_editor):
+    User = get_user_model()
+    Profile = apps.get_model('fms_core', 'Profile')
+
+    with reversion.create_revision(manage_manually=True):
+        admin_user = User.objects.get(username=ADMIN_USERNAME)
+        reversion.set_comment(f"Add empty array labwork.sample.platform-filter to the default profile.")
+        reversion.set_user(admin_user)
+
+        default_profile = Profile.objects.get(name='Default')
+        preferences = json.loads(default_profile.preferences)
+        preferences["labwork.sample.platform-filter"] = []
+        default_profile.preferences = json.dumps(preferences)
+        default_profile.save()
+
+        reversion.add_to_revision(default_profile) 
+
 
 class Migration(migrations.Migration):
 
@@ -59,4 +78,5 @@ class Migration(migrations.Migration):
 
     operations = [
         migrations.RunPython(add_workflow_platform, reverse_code=migrations.RunPython.noop),
+        migrations.RunPython(update_default_profile, reverse_code=migrations.RunPython.noop),
     ]
