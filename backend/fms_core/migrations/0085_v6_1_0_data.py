@@ -62,9 +62,9 @@ def update_default_profile(apps, schema_editor):
         reversion.set_user(admin_user)
 
         default_profile = Profile.objects.get(name='Default')
-        preferences = json.loads(default_profile.preferences)
+        preferences = default_profile.preferences
         preferences["labwork.sample.platform-filter"] = []
-        default_profile.preferences = json.dumps(preferences)
+        default_profile.preferences = preferences
         default_profile.save()
 
         reversion.add_to_revision(default_profile) 

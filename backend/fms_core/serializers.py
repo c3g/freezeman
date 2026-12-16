@@ -1038,7 +1038,7 @@ class WorkflowSerializer(serializers.ModelSerializer):
     steps_order = serializers.SerializerMethodField(read_only=True)
     class Meta:
         model = Workflow
-        fields = ("id", "name", "structure", "steps_order")
+        fields = ("id", "name", "structure", "platform_id", "steps_order")
 
     def get_steps_order(self, instance):
         steps_order = instance.steps_order.all().order_by("order")

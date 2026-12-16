@@ -4,7 +4,6 @@ import { useNavigate, useParams } from "react-router-dom";
 import { Alert, Button, Form, Input, Tag, Typography } from "antd";
 import { UserOutlined } from "@ant-design/icons";
 
-import AppPageHeader from "../AppPageHeader";
 import PageContent from "../PageContent";
 import * as Options from "../../utils/options"
 import { updateSelf } from "../../modules/users/actions";
@@ -90,9 +89,6 @@ const ProfileContent = ({ isFetching, groupsByID, user, error, updateSelf }) => 
 
   return (
     <>
-      <AppPageHeader
-        title='Profile'
-      />
       <PageContent>
         <div>
           <Title level={2}><UserOutlined /> {user?.username}</Title>

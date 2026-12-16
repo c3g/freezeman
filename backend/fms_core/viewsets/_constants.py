@@ -347,6 +347,7 @@ _workflow_filterset_fields: FiltersetFields = {
     "id": PK_FILTERS,
     "name": CATEGORICAL_FILTERS_LOOSE,
     "structure": CATEGORICAL_FILTERS_LOOSE,
+    "platform__name": CATEGORICAL_FILTERS_LOOSE,
 }
 
 _study_filterset_fields: FiltersetFields = {
