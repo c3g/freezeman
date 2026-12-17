@@ -6,7 +6,7 @@ export const ConfirmationStep = ({isSubmitting, isSubmitted, submitResult}) => (
   <div>
     {isSubmitting &&
       <Alert
-        message="Submitting..."
+        title="Submitting..."
         description="Please wait while we submit your template..."
         type="warning"
         showIcon
@@ -14,7 +14,7 @@ export const ConfirmationStep = ({isSubmitting, isSubmitted, submitResult}) => (
     }
     {isSubmitted && submitResult.valid &&
       <Alert
-        message="Template submitted"
+        title="Template submitted"
         description={
           <>
             Your template was submitted succesfully :)
@@ -27,7 +27,7 @@ export const ConfirmationStep = ({isSubmitting, isSubmitted, submitResult}) => (
     }
     {isSubmitted && !submitResult.valid &&
       <Alert
-        message="Template submitted"
+        title="Template submitted"
         description={
           <>
             <p>
