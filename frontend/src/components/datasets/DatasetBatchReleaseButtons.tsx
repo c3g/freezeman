@@ -142,15 +142,16 @@ function DatasetBatchReleaseButtons({
       )
       closeConfirmation()
       onDone()
-    } catch (error: any) {
-      const backendErrors: string[] | undefined = error?.data?.errors
+    } catch (error) {
+      const apiError = error as { data?: { errors?: string[] }, message?: string } | undefined
+      const backendErrors = apiError?.data?.errors
       dispatch(
         notifyError({
           id: "BATCH_RELEASE_STATUS_ERROR",
           title: "Failed to update release statuses",
           description: backendErrors
             ? backendErrors.join("\n")
-            : String(error?.data ?? error?.message ?? error),
+            : String(apiError?.data ?? apiError?.message ?? error),
           duration: INFINITE_DURATION,
         }),
       )
