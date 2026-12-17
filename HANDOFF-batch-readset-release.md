@@ -38,7 +38,7 @@ triton reads only the API and is not affected. The service behind DDM `VALIDATED
 
 ## New trigger file format
 
-File name of all four kinds: `<action>_<external_project_id>_<timestamp>_<id>.json`, for example `released_P12345_2026-12-14_12-30-00_3f9a1c2e.json`. `<id>` is 8 random hex characters (`uuid4().hex[:8]`), so two files of the same project in the same second do not collide (the write uses open mode `"x"`). The name no longer holds a dataset ID or a lane. DDM reads only the content, not the name. Keys of all four kinds:
+File name of all four kinds: `<action>_<external_project_id>_<timestamp>_<id>.json`, for example `released_P12345_2026-12-14_12-30-00_48213.json`. `<id>` is the integer from `get_unique_id()` (`fms_core/services/id_generator.py`, model `IdGenerator`). Each value is unique, so two files of the same project in the same second do not collide. Keep open mode `"x"` as a guard. The name no longer holds a dataset ID or a lane. DDM reads only the content, not the name. Keys of all four kinds:
 
 ```json
 {
@@ -84,7 +84,7 @@ Branch from `origin/master` (freezeman is now on a detached HEAD) with `--no-tra
 
 1. `fms_core/services/dataset.py`:
    - Change `create_validation_info_file` to write the new shape with one `datasets` item and the new file name. Its trigger rules do not change.
-   - Put the project-level keys, the dataset entry, the file name and the `.tmp` then rename write in helpers that both writers call, so the shape and the name are defined in one place.
+   - Put the project-level keys, the dataset entry, the file name and the `.tmp` then rename write in helpers that both writers call, so the shape and the name are defined in one place. Get the `<id>` of the file name from `get_unique_id()`. Do not use `uuid`.
    - Change `create_release_info_file(datasets_readsets: list[tuple[Dataset, list[Readset]]], releaser_obj, is_release_revocation)` to write the new format for one Hercules project. Refuse a list with more than one `external_id`.
    - Make `set_dataset_release_status` call it with a list of one item. Its rules and the "all readsets at once" check do not change.
    - Add `set_datasets_release_status(dataset_ids: list[int], release_status: ReleaseStatus, released_by: User)`:
@@ -99,6 +99,7 @@ Branch from `origin/master` (freezeman is now on a detached HEAD) with `--no-tra
 3. `fms_core/tests/test_services/dataset_test.py`: add tests:
    - Batch release of 2 datasets of one Hercules project writes one file with 2 `datasets` entries (override `RELEASED_FILES_OUTPUT_PATH` to a temp dir).
    - Datasets of 2 Hercules projects write 2 files.
+   - Two release files of the same project in the same second get different names.
    - Batch block of released readsets writes a `recalled_` file. Batch block of never-released readsets writes no file.
    - Batch reset to AVAILABLE by staff writes a `recalled_` file for released readsets. A non-staff reset is refused.
    - A non-validated dataset, a dataset with no parent project, and a non-staff re-release are refused, and nothing changes.
