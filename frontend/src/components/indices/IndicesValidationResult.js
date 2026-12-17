@@ -124,7 +124,7 @@ const IndicesValidationResult = ({
           //if both are below or equal the threshold then we have a collision
           if (row[j][0] <= results.threshold && row[j][1] <= results.threshold)
             collisions.push({
-              key: index2ID,
+              key: `${index1ID}-${index2ID}`,
               value: `${index1Name} with ${index2Name}. `,
             })
         }
