@@ -161,7 +161,7 @@ const ProfileContent = ({ isFetching, groupsByID, user, error, updateSelf }) => 
                 showIcon
                 type="error"
                 style={{ marginBottom: '1em' }}
-                message="Validation error(s)"
+                title="Validation error(s)"
                 description={
                   <ul>
                     {
@@ -186,7 +186,7 @@ const ProfileContent = ({ isFetching, groupsByID, user, error, updateSelf }) => 
               <Alert
                 showIcon
                 type="success"
-                message={state.message}
+                title={state.message}
               />
             }
           </Form>
