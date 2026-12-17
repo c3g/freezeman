@@ -107,7 +107,7 @@ const StudyEditContent = ({ action }: StudyEditContentProps) => {
 					<div style={{ margin: '1rem 1rem 2rem 1rem' }}>
 						<Alert
 							type="error"
-							message={alertError.message}
+							title={alertError.message}
 							description={alertError.description}
 							closable
 							onClose={() => setAlertError(undefined)}
