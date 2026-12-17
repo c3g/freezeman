@@ -176,7 +176,7 @@ const IndicesValidationResult = ({
         />
         { validation_errors.length > 0 ?
           <Alert
-             message="Validation Errors"
+             title="Validation Errors"
              style={{ marginTop: '1rem', whiteSpace: 'pre-wrap' }}
              description={validation_errors.join(".\n")}
              type="error"
@@ -184,7 +184,7 @@ const IndicesValidationResult = ({
         }
         { warnings.length > 0 ?
           <Alert
-             message="Validation Warnings"
+             title="Validation Warnings"
              style={{ marginTop: '1rem', whiteSpace: 'pre-wrap' }}
              description={warnings.map(formatWarning).join("\n")}
              type="warning"
