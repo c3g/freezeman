@@ -379,10 +379,14 @@ class DatasetServicesTestCase(TestCase):
                                        lane=lane,
                                        user_obj=self.currentuser)
         assert dataset is not None
+        # Readset.clean() requires a timestamp and a user for any status other than AVAILABLE, and forbids them for AVAILABLE.
+        validated = validation_status != ValidationStatus.AVAILABLE
         readset = Readset.objects.create(name=f"Readset_{project.id}_{lane}",
                                          sample_name="My",
                                          dataset=dataset,
-                                         validation_status=validation_status)
+                                         validation_status=validation_status,
+                                         validation_status_timestamp=timezone.now() if validated else None,
+                                         validated_by=self.currentuser if validated else None)
         for index in range(file_count):
             create_dataset_file(readset=readset, file_path=f"/path/{project.id}_{lane}_{index}.fastq.gz", size=3)
         return dataset
@@ -410,7 +414,9 @@ class DatasetServicesTestCase(TestCase):
 
     def test_set_datasets_release_status_two_hercules_projects_two_files(self):
         _, released_dir = self._use_trigger_folders()
-        other_project, _, _ = create_full_project(name="OTHER_PROJECT", external_id="P000002", external_name="OtherClient")
+        # P000000 to P000004 are seeded by migration 0082. A seeded id makes the parent project creation fail.
+        other_project, project_errors, _ = create_full_project(name="OTHER_PROJECT", external_id="P031554", external_name="OtherClient")
+        self.assertEqual(project_errors, [])
         dataset_1 = self._make_dataset(self.project, lane=1)
         dataset_2 = self._make_dataset(other_project, lane=2)
 
@@ -418,7 +424,7 @@ class DatasetServicesTestCase(TestCase):
 
         self.assertEqual(errors, [])
         files = self._read_trigger_files(released_dir)
-        self.assertEqual(sorted(file["external_project_id"] for file in files), ["P000002", "P031553"])
+        self.assertEqual(sorted(file["external_project_id"] for file in files), ["P031553", "P031554"])
         self.assertTrue(all(len(file["datasets"]) == 1 for file in files))
 
     def test_release_files_of_same_project_in_same_second_have_different_names(self):
