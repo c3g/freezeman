@@ -77,7 +77,8 @@ const IndicesValidate = () => {
         }])
       })
     })
-  }, [])
+    // eslint-disable-next-line @eslint-react/exhaustive-deps
+    }, [])
 
   const loadData = useCallback((setOptions) => {
     const targetSet = setOptions[setOptions.length - 1]
