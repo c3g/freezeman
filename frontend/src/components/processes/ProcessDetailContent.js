@@ -2,7 +2,6 @@ import React, { useEffect } from "react";
 import { connect } from "react-redux";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { Button, Descriptions, Typography, Tabs, notification } from "antd";
-const { TabPane } = Tabs;
 const { Title } = Typography;
 
 import AppPageHeader from "../AppPageHeader";
@@ -67,8 +66,9 @@ const ProcessDetailContent = ({
   return <>
     <AppPageHeader title={title} />
     <PageContent loading={isLoading}>
-      <Tabs activeKey={activeKey} onChange={setActiveKey} size="large" type="card">
-        <TabPane tab="Overview" key="overview" style={{ marginTop: 8 }}>
+      <Tabs activeKey={activeKey} onChange={setActiveKey} size="large" type="card" items ={[
+       { label:"Overview", key:"overview", style:{ marginTop: 8 } , children:(
+        <>
           <Descriptions bordered={true} size="small" column={4}>
             <Descriptions.Item label="Protocol" span={4}>{protocolsByID[process.protocol]?.name}</Descriptions.Item>
             {process.parent_process &&
@@ -86,14 +86,19 @@ const ProcessDetailContent = ({
             <Descriptions.Item label="Comment" span={4}>{process.comment}</Descriptions.Item>
           </Descriptions>
           <TrackingFieldsContent entity={process} />
-        </TabPane>
-        <TabPane tab="Properties" key="properties" style={{ marginTop: 8 }}>
-          <Title level={3} style={{ marginTop: '20px' }}>Shared Process Properties</Title>
-          <AllProcessProperties id={id} />
-          <Title level={3} style={{ marginTop: '20px' }}>Sample Processes with Properties</Title>
-          <ProcessAssociatedMeasurements process={process} />
-        </TabPane>
-      </Tabs>
+        </>
+             )},
+        { label:"Properties", key:"properties" , style:{ marginTop: 8 }, children: (
+          <>
+            <Title level={3} style={{ marginTop: '20px' }}>Shared Process Properties</Title>
+            <AllProcessProperties id={id} />
+            <Title level={3} style={{ marginTop: '20px' }}>Sample Processes with Properties</Title>
+            <ProcessAssociatedMeasurements process={process} />
+          </>
+      )
+    },
+        ]}
+        />
     </PageContent>
   </>;
 };
