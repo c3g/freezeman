@@ -110,7 +110,7 @@ export function LabworkSelection({
       {stepSamples.showSelectionChangedWarning && (
         <Alert
           type="warning"
-          message="Selection has changed"
+          title="Selection has changed"
           description={`Some samples were removed from the selection because they are no longer at the ${step.name} step.`}
           closable={true}
           showIcon={true}

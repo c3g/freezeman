@@ -1,35 +1,39 @@
-import React, { useState, useEffect, useCallback } from "react";
-import { useNavigate, useParams } from "react-router-dom";
-import { Alert, Button, Form, Input, Radio, Select, Space } from "antd";
+import React, { useState, useEffect, useCallback } from "react"
+import { useNavigate, useParams } from "react-router-dom"
+import { Alert, Button, Form, Input, Radio, Select, Space } from "antd"
 
-import AppPageHeader from "../AppPageHeader";
-import PageContent from "../PageContent";
-import * as Options from "../../utils/options";
-import { add, update } from "../../modules/individuals/actions";
-import { individual as EMPTY_INDIVIDUAL } from "../../models/empty_models";
-import { SEX } from "../../constants";
-import api, { withToken } from "../../utils/api";
-import { requiredRules, nameRules } from "../../constants";
-import IndividualsTableActions from '../../modules/individualsTable/actions'
-import { useAppDispatch, useAppSelector } from "../../hooks";
-import { selectAuthTokenAccess, selectIndividualsByID, selectReferenceGenomesByID, selectTaxonsByID } from "../../selectors";
+import AppPageHeader from "../AppPageHeader"
+import PageContent from "../PageContent"
+import * as Options from "../../utils/options"
+import { add, update } from "../../modules/individuals/actions"
+import { individual as EMPTY_INDIVIDUAL } from "../../models/empty_models"
+import { SEX } from "../../constants"
+import api, { withToken } from "../../utils/api"
+import { requiredRules, nameRules } from "../../constants"
+import IndividualsTableActions from "../../modules/individualsTable/actions"
+import { useAppDispatch, useAppSelector } from "../../hooks"
+import {
+  selectAuthTokenAccess,
+  selectIndividualsByID,
+  selectReferenceGenomesByID,
+  selectTaxonsByID,
+} from "../../selectors"
 
 const searchIndividuals = (token, input) =>
-  withToken(token, api.individuals.search)(input).then(res => res.data.results)
+  withToken(token, api.individuals.search)(input).then((res) => res.data.results)
 
 const searchTaxons = (token, input) =>
-  withToken(token, api.taxons.search)(input).then(res => res.data.results)
+  withToken(token, api.taxons.search)(input).then((res) => res.data.results)
 
 const searchReferenceGenomes = (token, input) =>
-  withToken(token, api.referenceGenomes.search)(input).then(res => res.data.results)
+  withToken(token, api.referenceGenomes.search)(input).then((res) => res.data.results)
 
-const toOptions = values =>
-  values.map(v => ({ label: v, value: v }))
+const toOptions = (values) => values.map((v) => ({ label: v, value: v }))
 
 const IndividualEditContent = () => {
   const dispatch = useAppDispatch()
-  const history = useNavigate();
-  const { id } = useParams();
+  const history = useNavigate()
+  const { id } = useParams()
   const isAdding = id === undefined
 
   const token = useAppSelector(selectAuthTokenAccess)
@@ -37,7 +41,7 @@ const IndividualEditContent = () => {
   const taxonsByID = useAppSelector(selectTaxonsByID)
   const referenceGenomesByID = useAppSelector(selectReferenceGenomesByID)
 
-  const individual = individualsByID[id];
+  const individual = individualsByID[id]
 
   /*
    * Form Data submission
@@ -65,16 +69,21 @@ const IndividualEditContent = () => {
 
   const onSubmit = () => {
     const data = serialize(formData)
-    const action =
-      isAdding ?
-        dispatch(add(data)).then(individual => { history(`/individuals/${individual.id}`)  }) :
-        dispatch(update(id, data)).then(() => { history(`/individuals/${id}`) })
+    const action = isAdding
+      ? dispatch(add(data)).then((individual) => {
+          history(`/individuals/${individual.id}`)
+        })
+      : dispatch(update(id, data)).then(() => {
+          history(`/individuals/${id}`)
+        })
     action
-      .then(() => { 
+      .then(() => {
         setFormErrors({})
         dispatch(IndividualsTableActions.refreshPage())
       })
-      .catch(err => { setFormErrors(err.data || {}) })
+      .catch((err) => {
+        setFormErrors(err.data || {})
+      })
   }
 
   const onCancel = useCallback(() => {
@@ -85,10 +94,12 @@ const IndividualEditContent = () => {
    * Individual autocomplete
    */
 
-  const [individualOptions, setIndividualOptions] = useState([]);
-  const onFocusIndividual = ev => { onSearchIndividual(ev.target.value) }
-  const onSearchIndividual = input => {
-    searchIndividuals(token, input).then(individuals => {
+  const [individualOptions, setIndividualOptions] = useState([])
+  const onFocusIndividual = (ev) => {
+    onSearchIndividual(ev.target.value)
+  }
+  const onSearchIndividual = (input) => {
+    searchIndividuals(token, input).then((individuals) => {
       setIndividualOptions(individuals.map(Options.renderIndividual))
     })
   }
@@ -97,10 +108,14 @@ const IndividualEditContent = () => {
    * Taxon autocomplete
    */
 
-  const [taxonOptions, setTaxonOptions] = useState(Object.values(taxonsByID).map(Options.renderTaxon));
-  const onFocusTaxon = ev => { onSearchTaxon(ev.target.value) }
-  const onSearchTaxon = input => {
-    searchTaxons(token, input).then(taxons => {
+  const [taxonOptions, setTaxonOptions] = useState(
+    Object.values(taxonsByID).map(Options.renderTaxon),
+  )
+  const onFocusTaxon = (ev) => {
+    onSearchTaxon(ev.target.value)
+  }
+  const onSearchTaxon = (input) => {
+    searchTaxons(token, input).then((taxons) => {
       setTaxonOptions(taxons.map(Options.renderTaxon))
     })
   }
@@ -109,10 +124,14 @@ const IndividualEditContent = () => {
    * Reference Genome autocomplete
    */
 
-  const [referenceGenomeOptions, setReferenceGenomeOptions] = useState(Object.values(referenceGenomesByID).map(Options.renderReferenceGenome));
-  const onFocusReferenceGenome = ev => { onSearchReferenceGenome(ev.target.value) }
-  const onSearchReferenceGenome = input => {
-    searchReferenceGenomes(token, input).then(referenceGenomes => {
+  const [referenceGenomeOptions, setReferenceGenomeOptions] = useState(
+    Object.values(referenceGenomesByID).map(Options.renderReferenceGenome),
+  )
+  const onFocusReferenceGenome = (ev) => {
+    onSearchReferenceGenome(ev.target.value)
+  }
+  const onSearchReferenceGenome = (input) => {
+    searchReferenceGenomes(token, input).then((referenceGenomes) => {
       setReferenceGenomeOptions(referenceGenomes.map(Options.renderReferenceGenome))
     })
   }
@@ -121,26 +140,25 @@ const IndividualEditContent = () => {
    * Render
    */
 
-  const title = id === undefined ?
-    'Add Individual' :
-    `Update Individual ${individual ? individual.name : id}`
+  const title =
+    id === undefined ? "Add Individual" : `Update Individual ${individual ? individual.name : id}`
 
-  const props = name =>
-    !formErrors[name] ? { name } : {
-      name,
-      hasFeedback: true,
-      validateStatus: 'error',
-      help: formErrors[name],
-    }
+  const props = (name) =>
+    !formErrors[name]
+      ? { name }
+      : {
+          name,
+          hasFeedback: true,
+          validateStatus: "error",
+          help: formErrors[name],
+        }
 
   return (
     <>
-      <AppPageHeader
-        title={title}
-      />
+      <AppPageHeader title={title} />
       <PageContent>
         <Form
-          key={individual ? 'with-individual' : 'without-individual'}
+          key={individual ? "with-individual" : "without-individual"}
           labelCol={{ span: 4 }}
           wrapperCol={{ span: 14 }}
           layout="horizontal"
@@ -148,17 +166,28 @@ const IndividualEditContent = () => {
           onValuesChange={onValuesChange}
           onFinish={onSubmit}
         >
-          <Form.Item label="Name" {...props("name")} rules={nameRules.concat(requiredRules)}
+          <Form.Item
+            label="Name"
+            {...props("name")}
+            rules={nameRules.concat(requiredRules)}
             tooltip="Use [a-z], [A-Z], [0-9], or [ - ][ _ ][ . ]. Space not allowed."
-            extra="Anonymized unique individual ID." >
-            <Input disabled={individual && individual.is_generic}/>
+            extra="Anonymized unique individual ID."
+          >
+            <Input disabled={individual && individual.is_generic} />
           </Form.Item>
-          <Form.Item label="Alias" {...props("alias")}
-            extra="Individual name given by the client. Use if client name duplicates an existing individual name in Freezeman." >
-            <Input/>
+          <Form.Item
+            label="Alias"
+            {...props("alias")}
+            extra="Individual name given by the client. Use if client name duplicates an existing individual name in Freezeman."
+          >
+            <Input />
           </Form.Item>
-          <Form.Item label="Taxon" {...props("taxon")} rules={requiredRules}
-            extra="Taxon identifying the individual. Add taxon to Freezeman if missing from the list." >
+          <Form.Item
+            label="Taxon"
+            {...props("taxon")}
+            rules={requiredRules}
+            extra="Taxon identifying the individual. Add taxon to Freezeman if missing from the list."
+          >
             <Select
               showSearch
               allowClear
@@ -168,8 +197,12 @@ const IndividualEditContent = () => {
               onFocus={onFocusTaxon}
             />
           </Form.Item>
-          <Form.Item name="referenceGenome" label="Refererence Genome" {...props('reference_genome')}
-            extra="Reference genome to be used for this individual." >
+          <Form.Item
+            name="referenceGenome"
+            label="Refererence Genome"
+            {...props("reference_genome")}
+            extra="Reference genome to be used for this individual."
+          >
             <Select
               showSearch
               allowClear
@@ -179,23 +212,25 @@ const IndividualEditContent = () => {
               onFocus={onFocusReferenceGenome}
             />
           </Form.Item>
-          <Form.Item label="Sex" {...props("sex")} rules={requiredRules}
-            extra="Sex of the individual if applicable, unknown otherwise." >
-            <Radio.Group
-              optionType="button"
-              options={toOptions(SEX)}
-            />
+          <Form.Item
+            label="Sex"
+            {...props("sex")}
+            rules={requiredRules}
+            extra="Sex of the individual if applicable, unknown otherwise."
+          >
+            <Radio.Group optionType="button" options={toOptions(SEX)} />
           </Form.Item>
-          <Form.Item label="Pedigree" {...props("pedigree")}
-            extra="Pedigree of the individual.">
-            <Input/>
+          <Form.Item label="Pedigree" {...props("pedigree")} extra="Pedigree of the individual.">
+            <Input />
           </Form.Item>
-          <Form.Item label="Cohort" {...props("cohort")}
-            extra="Cohort of the individual.">
-            <Input/>
+          <Form.Item label="Cohort" {...props("cohort")} extra="Cohort of the individual.">
+            <Input />
           </Form.Item>
-          <Form.Item label="Mother" {...props("mother")}
-            extra="Mother of the individual. Must be an existing female individual in Freezeman." >
+          <Form.Item
+            label="Mother"
+            {...props("mother")}
+            extra="Mother of the individual. Must be an existing female individual in Freezeman."
+          >
             <Select
               showSearch
               allowClear
@@ -205,8 +240,11 @@ const IndividualEditContent = () => {
               onFocus={onFocusIndividual}
             />
           </Form.Item>
-          <Form.Item label="Father" {...props("father")}
-            extra="Father of the individual. Must be an existing male individual in Freezeman." >
+          <Form.Item
+            label="Father"
+            {...props("father")}
+            extra="Father of the individual. Must be an existing male individual in Freezeman."
+          >
             <Select
               showSearch
               allowClear
@@ -216,23 +254,21 @@ const IndividualEditContent = () => {
               onFocus={onFocusIndividual}
             />
           </Form.Item>
-          {formErrors?.non_field_errors &&
+          {formErrors?.non_field_errors && (
             <Alert
               showIcon
               type="error"
-              style={{ marginBottom: '1em' }}
-              message="Validation error(s)"
+              style={{ marginBottom: "1em" }}
+              title="Validation error(s)"
               description={
                 <ul>
-                  {
-                    formErrors.non_field_errors.map(e =>
-                      <li key={e}>{e}</li>
-                    )
-                  }
+                  {formErrors.non_field_errors.map((e) => (
+                    <li key={e}>{e}</li>
+                  ))}
                 </ul>
               }
             />
-          }
+          )}
           <Form.Item>
             <Space>
               <Button type="primary" htmlType="submit">
@@ -244,41 +280,32 @@ const IndividualEditContent = () => {
         </Form>
       </PageContent>
     </>
-  );
-};
+  )
+}
 
 function deserialize(values) {
-  if (!values)
-    return undefined
+  if (!values) return undefined
   const newValues = { ...values }
-  if (newValues.sex === null)
-    newValues.sex = ''
+  if (newValues.sex === null) newValues.sex = ""
 
-  if (newValues.taxon)
-    newValues.taxon = Number(newValues.taxon)
-  
-  if (newValues.reference_genome)
-    newValues.reference_genome = Number(newValues.reference_genome)
+  if (newValues.taxon) newValues.taxon = Number(newValues.taxon)
+
+  if (newValues.reference_genome) newValues.reference_genome = Number(newValues.reference_genome)
 
   return newValues
 }
 
 function serialize(values) {
   const newValues = { ...values }
-  if (newValues.sex === '')
-    newValues.sex = null
+  if (newValues.sex === "") newValues.sex = null
 
-  if (newValues.taxon)
-    newValues.taxon = Number(newValues.taxon)
+  if (newValues.taxon) newValues.taxon = Number(newValues.taxon)
 
-  if (newValues.reference_genome)
-    newValues.reference_genome = Number(newValues.reference_genome)
+  if (newValues.reference_genome) newValues.reference_genome = Number(newValues.reference_genome)
 
-  if (!newValues.father)
-    newValues.father = null
+  if (!newValues.father) newValues.father = null
 
-  if (!newValues.mother)
-    newValues.mother = null 
+  if (!newValues.mother) newValues.mother = null
 
   return newValues
 }
