@@ -19,6 +19,7 @@ export enum DatasetColumnID {
 	ID  = 'ID',
 	RUN_ID = 'RUN_ID',
 	RUN = 'RUN',
+	PROJECT_ID = 'PROJECT_ID',
 	PROJECT = 'PROJECT',
 	LANE = 'LANE',
 	VALIDATION_STATUS = 'VALIDATION_STATUS',
@@ -58,6 +59,14 @@ export const DATASET_COLUMN_DEFINITIONS : {[key in DatasetColumnID] : DatasetCol
 		sorter: { multiple: 1 },
 		render: (_, {dataset}) => {
 			return <Link to={`/experiment-runs/${dataset.experiment_run_id}`}>{dataset.run_name}</Link>
+		}
+	},
+	[DatasetColumnID.PROJECT_ID]: {
+		columnID: DatasetColumnID.PROJECT_ID,
+		title: 'Project ID',
+		dataIndex: ['dataset', 'project_id'],
+		render: (_, {dataset}) => {
+			return <Link to={`/projects/${dataset.project_id}`}>{dataset.project_id}</Link>
 		}
 	},
 	[DatasetColumnID.PROJECT]: {
@@ -117,6 +126,7 @@ enum DatasetFilterID {
 	ID = DatasetColumnID.ID,
   RUN_ID = DatasetColumnID.RUN_ID,
 	RUN = DatasetColumnID.RUN,
+	PROJECT_ID = DatasetColumnID.PROJECT_ID,
 	PROJECT = DatasetColumnID.PROJECT,
 	LANE = DatasetColumnID.LANE,
 	LATEST_RELEASE_UPDATE = DatasetColumnID.LATEST_RELEASE_UPDATE,
@@ -138,6 +148,11 @@ export const DATASET_FILTER_DEFINITIONS : {[key in DatasetFilterID]: FilterDescr
 		type: FILTER_TYPE.INPUT,
 		key: UNDEFINED_FILTER_KEY,
 		label: "Run Name",
+	},
+	[DatasetColumnID.PROJECT_ID]: {
+		type: FILTER_TYPE.INPUT_OBJECT_ID,
+		key: UNDEFINED_FILTER_KEY,
+		label: "Project ID",
 	},
 	[DatasetColumnID.PROJECT]: {
 		type: FILTER_TYPE.INPUT,
@@ -172,6 +187,7 @@ export const DATASET_FILTER_KEYS: {[key in DatasetFilterID]: string} = {
 	[DatasetFilterID.ID]: 'id',
   [DatasetFilterID.RUN_ID]: 'experiment_run',
 	[DatasetFilterID.RUN]: 'experiment_run__name',
+	[DatasetFilterID.PROJECT_ID]: 'project',
 	[DatasetFilterID.PROJECT]: 'project__name',
 	[DatasetFilterID.LANE]: 'lane',
 	[DatasetFilterID.LATEST_RELEASE_UPDATE]: 'latest_release_update',

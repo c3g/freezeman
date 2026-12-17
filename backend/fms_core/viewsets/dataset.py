@@ -72,6 +72,18 @@ class DatasetViewSet(viewsets.ModelViewSet):
             response = Response("Release status set successfully.")
         return response
     
+    @action(detail=False, methods=["post"])
+    def set_release_status_batch(self, request):
+        """Set the same release status on all readsets of many datasets. The service has its own transaction, so a trigger file failure rolls back the status changes."""
+        dataset_ids = request.data.get("dataset_ids")
+        release_status = request.data.get("release_status")
+        if not isinstance(dataset_ids, list) or not all(isinstance(dataset_id, int) for dataset_id in dataset_ids):
+            return Response({"errors": ["dataset_ids must be a list of integers."]}, status=400)
+        counts_by_dataset, errors, warnings = service.set_datasets_release_status(dataset_ids, release_status, request.user)
+        if errors:
+            return Response({"errors": errors, "warnings": warnings}, status=400)
+        return Response({"counts": counts_by_dataset, "warnings": warnings})
+
     @action(detail=True, methods=["post"])
     def add_archived_comment(self, request, pk):
         data = request.data
