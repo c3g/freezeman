@@ -1,13 +1,28 @@
 name: Frontend CI
+
+# The checks run in the merge queue ("Merge when ready" on the pull request) and from the
+# "Run workflow" button in the Actions tab. Commits on feature branches and pull requests start no checks.
 on:
+  workflow_dispatch:
+    inputs:
+      base:
+        description: 'Branch to compare with. The checks run on the frontend files that changed since this branch.'
+        type: string
+        default: 'master'
+  merge_group:
+    types: [checks_requested]
+    branches: [ "master", "qc" ]
+  # The merge queue requires the checks "Prettier", "ESLint" and "Webpack", and a pull request joins the
+  # queue only when its required checks pass. Here the jobs skip, and GitHub counts a job skipped by `if:`
+  # as a success. Do not add a `paths` filter: a workflow skipped by a path filter leaves the checks pending forever.
   pull_request:
     branches: [ "master", "qc" ]
-    paths:
-      - 'frontend/**'
 
 permissions: {}
 jobs:
   caches:
+    # Prettier, ESLint and Webpack need this job, so they skip with it.
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     outputs:
       frontend_files: ${{ steps.changed.outputs.frontend_files }}
@@ -17,10 +32,22 @@ jobs:
           fetch-depth: 0
       - name: Get changed files
         id: changed
+        # Expressions go through env, not into the script, to prevent script injection from the dispatch input.
+        env:
+          MERGE_GROUP_BASE_SHA: ${{ github.event.merge_group.base_sha }}
+          MERGE_GROUP_HEAD_SHA: ${{ github.event.merge_group.head_sha }}
+          DISPATCH_BASE: ${{ inputs.base }}
         run: |
-          git fetch origin ${{ github.base_ref }}:refs/remotes/origin/${{ github.base_ref }}
-          FRONTEND_CHANGED_FILES=$(git diff --name-only --diff-filter=d origin/${{ github.base_ref }}...HEAD -- ./frontend/ | sed 's/^frontend/./g' | tr '\n' ' ')
-          echo "frontend_files=$FRONTEND_CHANGED_FILES" >> $GITHUB_OUTPUT
+          if [ "$GITHUB_EVENT_NAME" = "merge_group" ]; then
+            BASE="$MERGE_GROUP_BASE_SHA"
+            HEAD_COMMIT="$MERGE_GROUP_HEAD_SHA"
+          else
+            git fetch origin "+refs/heads/$DISPATCH_BASE:refs/remotes/origin/$DISPATCH_BASE"
+            BASE="origin/$DISPATCH_BASE"
+            HEAD_COMMIT="HEAD"
+          fi
+          FRONTEND_CHANGED_FILES=$(git diff --name-only --diff-filter=d "$BASE...$HEAD_COMMIT" -- ./frontend/ | sed 's/^frontend/./g' | tr '\n' ' ')
+          echo "frontend_files=$FRONTEND_CHANGED_FILES" >> "$GITHUB_OUTPUT"
       - name: Caching with setup-node
         if: steps.changed.outputs.frontend_files != ''
         uses: actions/setup-node@v6.4.0
