@@ -6,7 +6,7 @@ export const ReviewStep = ({action, actionIndex, isChecking, isChecked, checkRes
   <div>
     {isChecking &&
       <Alert
-        message="Validating"
+        title="Validating"
         description="Please wait while we validate your template..."
         type="warning"
         showIcon
@@ -14,7 +14,7 @@ export const ReviewStep = ({action, actionIndex, isChecking, isChecked, checkRes
     }
     {isChecked && checkResult.valid &&
       <Alert
-        message="Template validated"
+        title="Template validated"
         description={
           <>
             No errors were found while validating your template:
@@ -29,7 +29,7 @@ export const ReviewStep = ({action, actionIndex, isChecking, isChecked, checkRes
     }
     {isChecked && !checkResult.valid &&
       <Alert
-        message="Template validated"
+        title="Template validated"
         description={
           <>
             <p>
