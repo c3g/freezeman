@@ -1,43 +1,40 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { connect } from "react-redux";
-import { useNavigate } from "react-router-dom";
-import {
-  Alert,
-  Button,
-  Cascader,
-  Divider,
-  Form,
-  InputNumber,
-  Select,
-  Space
-} from "antd";
-import { RedoOutlined } from '@ant-design/icons';
+import React, { useCallback, useEffect, useMemo, useState } from "react"
+import { connect } from "react-redux"
+import { useNavigate } from "react-router-dom"
+import { Alert, Button, Cascader, Divider, Form, InputNumber, Select, Space } from "antd"
+import { RedoOutlined } from "@ant-design/icons"
 
-import AppPageHeader from "../AppPageHeader";
-import PageContent from "../PageContent";
-import IndicesValidationResult from "./IndicesValidationResult";
-import * as Options from "../../utils/options";
-import api, { withToken } from "../../utils/api";
-import { list, validate } from "../../modules/indices/actions";
-import { requiredRules, positiveIntegerRules } from "../../constants";
-import { useAppDispatch, useAppSelector } from "../../hooks";
-import { selectToken } from "../../selectors";
+import AppPageHeader from "../AppPageHeader"
+import PageContent from "../PageContent"
+import IndicesValidationResult from "./IndicesValidationResult"
+import * as Options from "../../utils/options"
+import api, { withToken } from "../../utils/api"
+import { list, validate } from "../../modules/indices/actions"
+import { requiredRules, positiveIntegerRules } from "../../constants"
+import { useAppDispatch, useAppSelector } from "../../hooks"
+import { selectToken } from "../../selectors"
 
 // API functions
 const listSets = (token, options) =>
-  withToken(token, api.indices.listSets)(options).then(res => res.data)
+  withToken(token, api.indices.listSets)(options).then((res) => res.data)
 
 const IndicesValidate = () => {
-  const history = useNavigate();
+  const history = useNavigate()
 
   const dispatch = useAppDispatch()
 
-  const listIndices = useCallback((options) => {
-    return dispatch(list(options))
-  }, [dispatch])
-  const validateIndices = useCallback((options) => {
-    return dispatch(validate(options))
-  }, [dispatch])
+  const listIndices = useCallback(
+    (options) => {
+      return dispatch(list(options))
+    },
+    [dispatch],
+  )
+  const validateIndices = useCallback(
+    (options) => {
+      return dispatch(validate(options))
+    },
+    [dispatch],
+  )
   const listInstrumentTypes = useCallback(() => {
     return dispatch(api.instrumentTypes.list({ instruments__isnull: false }))
   }, [dispatch])
@@ -62,49 +59,54 @@ const IndicesValidate = () => {
 
   useEffect(() => {
     //List instrument
-    listInstrumentTypes().then(response => {
+    listInstrumentTypes().then((response) => {
       setInstrumentTypes(response.data.results)
     })
     //List sets and initialize the cascader options
-    listSets(token, {}).then(sets => {
-      sets.map(set => {
-        setIndicesBySet((currentState) => [...currentState,
-        {
-          label: set.name,
-          value: set.id,
-          numChildren: set.index_count,
-          isLeaf: false,
-        }])
+    listSets(token, {}).then((sets) => {
+      sets.map((set) => {
+        setIndicesBySet((currentState) => [
+          ...currentState,
+          {
+            label: set.name,
+            value: set.id,
+            numChildren: set.index_count,
+            isLeaf: false,
+          },
+        ])
       })
     })
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  const loadData = useCallback((setOptions) => {
-    const targetSet = setOptions[setOptions.length - 1]
-    const setID = targetSet.value
-    const numIndicesInSet = targetSet.numChildren
-    const query = { "index_sets__id__in": setID }
-    targetSet.loading = true
-    setIndexCount(prevIndexCount => prevIndexCount + numIndicesInSet)
+  const loadData = useCallback(
+    (setOptions) => {
+      const targetSet = setOptions[setOptions.length - 1]
+      const setID = targetSet.value
+      const numIndicesInSet = targetSet.numChildren
+      const query = { index_sets__id__in: setID }
+      targetSet.loading = true
+      setIndexCount((prevIndexCount) => prevIndexCount + numIndicesInSet)
 
-    // load options lazily
-    listIndices({ ...query }).then(response => {
-      const indices = response.results
-      const indicesID = indices.map(index => index.id)
-      //concatenate existing indices to the retrieved ones
-      targetSet.children = indices?.map(index => {
-        return {
-          label: index.name,
-          value: index.id,
-          children: [],
-        }
+      // load options lazily
+      listIndices({ ...query }).then((response) => {
+        const indices = response.results
+        const indicesID = indices.map((index) => index.id)
+        //concatenate existing indices to the retrieved ones
+        targetSet.children = indices?.map((index) => {
+          return {
+            label: index.name,
+            value: index.id,
+            children: [],
+          }
+        })
+        targetSet.loading = false
+        setIndicesBySet([...indicesBySet])
+        setloadedIndices((currentIndices) => [...currentIndices, ...indicesID])
       })
-      targetSet.loading = false;
-      setIndicesBySet([...indicesBySet])
-      setloadedIndices(currentIndices => ([...currentIndices, ...indicesID]))
-    })
-  }, [indicesBySet, listIndices])
+    },
+    [indicesBySet, listIndices],
+  )
 
   /*
    * Form Data submission
@@ -114,8 +116,10 @@ const IndicesValidate = () => {
   const [formErrors, setFormErrors] = useState({})
 
   const onValuesChange = (values) => {
-    values.indices?.map(index => {
-      const selectedSet = indicesBySet.find(set => { return set.value === index[0] })
+    values.indices?.map((index) => {
+      const selectedSet = indicesBySet.find((set) => {
+        return set.value === index[0]
+      })
       //load children if they are not loaded
       if (!selectedSet.children) loadData([selectedSet])
     })
@@ -131,7 +135,7 @@ const IndicesValidate = () => {
         setFormErrors({})
         setValidationResult({ ...response })
       })
-      .catch(err => {
+      .catch((err) => {
         setValidationLoading(false)
         setFormErrors(err.data || {})
       })
@@ -145,53 +149,56 @@ const IndicesValidate = () => {
    * Render
    */
 
-  const title = 'Index Validation'
+  const title = "Index Validation"
 
-  const props = name =>
-    !formErrors[name] ? { name } : {
-      name,
-      hasFeedback: true,
-      validateStatus: 'error',
-      help: formErrors[name],
-    }
+  const props = (name) =>
+    !formErrors[name]
+      ? { name }
+      : {
+          name,
+          hasFeedback: true,
+          validateStatus: "error",
+          help: formErrors[name],
+        }
 
-  const serialize = useCallback((values) => {
-    const newValues = { ...values }
+  const serialize = useCallback(
+    (values) => {
+      const newValues = { ...values }
 
-    if (newValues.indices) {
-      //if the user checks a set box, retrieve all the index children
-      newValues.indices = newValues.indices.map(index => {
-        //When an index is chosen value returned is [setID, indexID]
-        if (index.length > 1)
-          return index[1]
-        //When a set is chosen you just get [setID]
-        else
-          return indicesBySet.find(set => {
-            return set.value === index[0]
-          }).children?.map(index => index.value)
-      })
-      newValues.indices = [].concat(...newValues.indices).join()
-    }
+      if (newValues.indices) {
+        //if the user checks a set box, retrieve all the index children
+        newValues.indices = newValues.indices.map((index) => {
+          //When an index is chosen value returned is [setID, indexID]
+          if (index.length > 1) return index[1]
+          //When a set is chosen you just get [setID]
+          else
+            return indicesBySet
+              .find((set) => {
+                return set.value === index[0]
+              })
+              .children?.map((index) => index.value)
+        })
+        newValues.indices = [].concat(...newValues.indices).join()
+      }
 
-    return newValues
-  }, [indicesBySet])
+      return newValues
+    },
+    [indicesBySet],
+  )
 
   return (
     <>
-      <AppPageHeader
-        title={title}
-      />
+      <AppPageHeader title={title} />
       <PageContent>
-        {validationResult
-          ?
-          <div style={{ marginBottom: '3rem' }}>
+        {validationResult ? (
+          <div style={{ marginBottom: "3rem" }}>
             <IndicesValidationResult validationResult={validationResult} />
             <Button
               type="primary"
               htmlType="submit"
               style={{
-                float: 'right',
-                margin: '1rem 5rem 0rem 0rem',
+                float: "right",
+                margin: "1rem 5rem 0rem 0rem",
               }}
               icon={<RedoOutlined />}
               onClick={() => setValidationResult()}
@@ -199,9 +206,9 @@ const IndicesValidate = () => {
               Modify validation parameters
             </Button>
           </div>
-          :
+        ) : (
           <Form
-            key={'validation'}
+            key={"validation"}
             labelCol={{ span: 4 }}
             wrapperCol={{ span: 14 }}
             layout="horizontal"
@@ -240,7 +247,7 @@ const IndicesValidate = () => {
               extra="Indices chosen for validation."
               rules={requiredRules}
               hasFeedback
-              validateStatus={!allIndicesLoaded ? "validating" : ''}
+              validateStatus={!allIndicesLoaded ? "validating" : ""}
             >
               <Cascader
                 style={{ width: "100%" }}
@@ -252,7 +259,7 @@ const IndicesValidate = () => {
                       {menus}
                       <Divider style={{ margin: 0 }} />
                       <Alert
-                        style={{ padding: '5px', marginBottom: '-5px' }}
+                        style={{ padding: "5px", marginBottom: "-5px" }}
                         description={"Loading some sets may take some time."}
                         type="warning"
                       />
@@ -260,8 +267,9 @@ const IndicesValidate = () => {
                   )
                 }}
                 showSearch={(inputValue, path) =>
-                  path.some(option =>
-                    option.label.toLowerCase().indexOf(inputValue.toLowerCase()) > -1)
+                  path.some(
+                    (option) => option.label.toLowerCase().indexOf(inputValue.toLowerCase()) > -1,
+                  )
                 }
                 loadData={loadData}
                 changeOnSelect
@@ -275,38 +283,37 @@ const IndicesValidate = () => {
             >
               <InputNumber step={1} />
             </Form.Item>
-            {formErrors?.non_field_errors &&
+            {formErrors?.non_field_errors && (
               <Alert
                 showIcon
                 type="error"
-                style={{ marginBottom: '1em' }}
+                style={{ marginBottom: "1em" }}
                 title="Validation error(s)"
                 description={
                   <ul>
-                    {
-                      formErrors.non_field_errors.map(e =>
-                        <li key={e}>{e}</li>
-                      )
-                    }
+                    {formErrors.non_field_errors.map((e) => (
+                      <li key={e}>{e}</li>
+                    ))}
                   </ul>
                 }
               />
-            }
+            )}
             <Space>
               <Button
                 type="primary"
                 htmlType="submit"
                 disabled={!allIndicesLoaded}
                 loading={validationLoading}
-              >Submit</Button>
+              >
+                Submit
+              </Button>
               <Button onClick={onCancel}>Cancel</Button>
             </Space>
-           
           </Form>
-        }
+        )}
       </PageContent>
     </>
-  );
+  )
 }
 
 export default IndicesValidate
