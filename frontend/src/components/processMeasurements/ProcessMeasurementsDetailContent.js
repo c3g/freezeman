@@ -2,7 +2,6 @@ import React, { useEffect } from "react";
 import { connect } from "react-redux";
 import { Link, useParams } from "react-router-dom";
 import { Descriptions, Typography, Tabs } from "antd";
-const { TabPane } = Tabs;
 const { Title } = Typography;
 
 import AppPageHeader from "../AppPageHeader";
@@ -56,8 +55,9 @@ const ProcessMeasurementsDetailContent = ({
   return <>
     <AppPageHeader title={title} />
     <PageContent loading={isLoading}>
-      <Tabs activeKey={activeKey} onChange={setActiveKey} size="large" type="card">
-        <TabPane tab="Overview" key="overview" style={{ marginTop: 8 }}>
+      <Tabs activeKey={activeKey} onChange={setActiveKey} size="large" type="card" items={[
+        { label:"Overview" , key:"overview" , style: { marginTop: 8 }, children: (
+          <>
           <Descriptions bordered={true} size="small" column={4}>
             <Descriptions.Item label="Protocol" span={2}>{protocolsByID[processMeasurement.protocol]?.name}</Descriptions.Item>
             <Descriptions.Item label="Batch Process ID" span={2}>
@@ -82,22 +82,23 @@ const ProcessMeasurementsDetailContent = ({
             <Descriptions.Item label="Comment" span={4}>{processMeasurement.comment}</Descriptions.Item>
           </Descriptions>
           <TrackingFieldsContent entity={processMeasurement} />
-        </TabPane>
-        <TabPane tab="Properties" key="properties" style={{ marginTop: 8 }}>
-          <Title level={3} style={{ marginTop: '20px' }}>Shared Process Properties</Title>
-          {processMeasurement?.process && <AllProcessProperties id={processMeasurement?.process} />}
-          <Title level={3} style={{ marginTop: '20px' }}>Sample Process Properties</Title>
-          {processMeasurement?.properties?.length === 0 && <>No sample specific properties associated with the protocol.</>}
+        </>
+        )},
+        { label: "Properties" , key:"properties" , style:{ marginTop: 8 }, children: (
+          <>
+            <Title level={3} style={{ marginTop: '20px' }}>Shared Process Properties</Title>
+            {processMeasurement?.process && <AllProcessProperties id={processMeasurement?.process} />}
+            <Title level={3} style={{ marginTop: '20px' }}>Sample Process Properties</Title>
+            {processMeasurement?.properties?.length === 0 && <>No sample specific properties associated with the protocol.</>} 
           {processMeasurement?.properties?.length > 0 &&
-            <>
               <ProcessProperties
                 propertyIDs={processMeasurement.properties}
                 protocolName={protocolsByID[processMeasurement.protocol]?.name}
-              />
-            </>
+              />       
           }
-        </TabPane>
-      </Tabs>
+          </>
+        )}
+      ]}/>
     </PageContent>
   </>;
 };
