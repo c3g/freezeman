@@ -110,12 +110,26 @@ function DatasetBatchReleaseButtons({
     return { eligibleDatasets, ineligibleDatasets }
   }, [isAdmin, selectedDatasets])
 
-  const eligibleCountByProject = useMemo(() => {
-    const counts: Record<string, number> = {}
+  const eligibleReadsetCount = useMemo(
+    () => eligibleDatasets.reduce((total, dataset) => total + dataset.readset_count, 0),
+    [eligibleDatasets],
+  )
+
+  const eligibleSummaryByProject = useMemo(() => {
+    const summaries: Record<
+      string,
+      { externalProjectName?: string; datasetCount: number; projectNames: Set<string> }
+    > = {}
     for (const dataset of eligibleDatasets) {
-      counts[dataset.external_project_id] = (counts[dataset.external_project_id] ?? 0) + 1
+      const summary = (summaries[dataset.external_project_id] ??= {
+        externalProjectName: dataset.external_project_name ?? undefined,
+        datasetCount: 0,
+        projectNames: new Set<string>(),
+      })
+      summary.datasetCount += 1
+      summary.projectNames.add(dataset.project_name)
     }
-    return counts
+    return summaries
   }, [eligibleDatasets])
 
   const closeConfirmation = useCallback(() => {
@@ -203,15 +217,22 @@ function DatasetBatchReleaseButtons({
         {label && (
           <>
             <p>
-              {label.verb} all readsets of {eligibleDatasets.length} dataset
+              {label.verb} all {eligibleReadsetCount} readset
+              {eligibleReadsetCount === 1 ? "" : "s"} of {eligibleDatasets.length} dataset
               {eligibleDatasets.length === 1 ? "" : "s"}.
             </p>
             <ul>
-              {Object.entries(eligibleCountByProject).map(([externalProjectID, count]) => (
-                <li key={externalProjectID}>
-                  {externalProjectID}: {count} dataset{count === 1 ? "" : "s"}
-                </li>
-              ))}
+              {Object.entries(eligibleSummaryByProject).map(
+                ([externalProjectID, { externalProjectName, datasetCount, projectNames }]) => (
+                  <li key={externalProjectID}>
+                    {externalProjectName
+                      ? `${externalProjectName} [${externalProjectID}]`
+                      : externalProjectID}{" "}
+                    ({[...projectNames].sort().join(", ")}): {datasetCount} dataset
+                    {datasetCount === 1 ? "" : "s"}
+                  </li>
+                ),
+              )}
             </ul>
             {ineligibleDatasets.length > 0 && (
               <>
