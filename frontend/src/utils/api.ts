@@ -96,6 +96,11 @@ const api = {
       get<JsonResponse<FMSPagedResultsReponse<FMSDataset>>>("/datasets/", options, { abort }),
     setReleaseStatus: (id: FMSDataset["id"], updates: Record<FMSReadset["id"], ReleaseStatus>) =>
       patch<StringResponse>(`/datasets/${id}/set_release_status/`, updates),
+    setReleaseStatusBatch: (datasetIDs: FMSDataset["id"][], releaseStatus: ReleaseStatus) =>
+      post<JsonResponse<{ counts: Record<FMSDataset["id"], number>; warnings: string[] }>>(
+        `/datasets/set_release_status_batch/`,
+        { dataset_ids: datasetIDs, release_status: releaseStatus },
+      ),
     addArchivedComment: (id, comment) => post(`/datasets/${id}/add_archived_comment/`, { comment }),
     getRootFolder: (id) => get(`/datasets/${id}/get_dataset_files_root_folder/`),
   },

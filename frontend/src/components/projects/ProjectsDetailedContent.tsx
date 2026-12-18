@@ -1,4 +1,5 @@
 import { Button, Tabs } from 'antd'
+import DatasetTable from '../datasets/DatasetTable'
 import React, { useCallback, useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useAppDispatch, useAppSelector } from '../../hooks'
@@ -112,6 +113,9 @@ const ProjectsDetailedContent = ({project, studies} : ProjectsDetailedContentPro
 							<TabPane tab="Associated Samples" key="samples" style={tabStyle}>
 								<ProjectsAssociatedSamples projectID={project.id} />
 							</TabPane>	
+							<TabPane tab="Datasets" key="datasets" style={tabStyle}>
+								<DatasetTable project_id={project.id} selectable />
+							</TabPane>
 							{studies.map(study => {
 								return (
 									<TabPane tab={`Study ${study.letter}`} key={createStudyTabKey(study.id)} style={tabStyle}>
