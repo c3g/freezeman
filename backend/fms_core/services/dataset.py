@@ -452,8 +452,8 @@ def set_datasets_release_status(dataset_ids: list[int], release_status: ReleaseS
             for dataset_id in unique_dataset_ids:
                 dataset_obj = datasets_by_id[dataset_id]
                 external_id = dataset_obj.project.parent_project.external_id
-                readsets_released = []
-                readsets_recalled = []
+                readsets_released: list[Readset] = []
+                readsets_recalled: list[Readset] = []
                 is_status_reset = False
                 for readset in Readset.objects.filter(dataset=dataset_obj):
                     is_released, is_recalled, is_reset = _update_readset_release_status(readset, release_status, release_status_timestamp, released_by)
