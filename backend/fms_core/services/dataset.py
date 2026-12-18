@@ -2,6 +2,7 @@ import json
 from os import path, rename, remove
 from decimal import Decimal
 from collections import defaultdict
+from collections.abc import Iterable
 
 from django.core.exceptions import ValidationError
 from django.utils import timezone
@@ -473,13 +474,13 @@ def set_datasets_release_status(dataset_ids: list[int], release_status: ReleaseS
                     recalled_by_project[external_id].append((dataset_obj, readsets_recalled))
 
             # Stage all the trigger files before moving any of them in place, to keep small the window where a failure leaves a file behind.
-            files_to_write = []
+            files_to_write: list[tuple[str, _TriggerFileContent]] = []
             for is_release_revocation, datasets_by_project in ((False, released_by_project), (True, recalled_by_project)):
                 for datasets_readsets in datasets_by_project.values():
                     file_path, data, errors_file, warnings_file = _build_release_info(datasets_readsets, released_by, is_release_revocation)
                     errors.extend(errors_file)
                     warnings.extend(warnings_file)
-                    if file_path is not None:
+                    if file_path is not None and data is not None:
                         files_to_write.append((file_path, data))
             if errors:
                 raise _TriggerFileError("; ".join(errors))
@@ -492,6 +493,27 @@ def set_datasets_release_status(dataset_ids: list[int], release_status: ReleaseS
 
 class _TriggerFileError(Exception):
     """Raised when a trigger file cannot be created."""
+
+class _TriggerDatasetFileEntry(TypedDict):
+    readset_id: int
+    filepath: str
+
+class _TriggerDatasetEntry(TypedDict):
+    run_id: int
+    run_name: str
+    dataset_id: int
+    lane: int
+    files: dict[int, _TriggerDatasetFileEntry]
+
+class _TriggerFileContent(TypedDict):
+    data_release_action: str
+    timestamp: str
+    external_project_id: str
+    project_names: list[str]
+    project_principal_investigator: str
+    project_requestor_email: str
+    action_user_email: str
+    datasets: list[_TriggerDatasetEntry]
 
 def _make_trigger_file_name(action: str, external_project_id: str) -> tuple[str, str]:
     """
@@ -509,7 +531,7 @@ def _make_trigger_file_name(action: str, external_project_id: str) -> tuple[str,
     name, extension = path.splitext(timestamped_name)
     return f"{name}_{get_unique_id()}{extension}", timestamp
 
-def _get_trigger_project_data(action: str, timestamp: str, parent_project: ParentProject, project_names: list[str], user_obj: User) -> dict:
+def _get_trigger_project_data(action: str, timestamp: str, parent_project: ParentProject, project_names: list[str], user_obj: User) -> _TriggerFileContent:
     """
     Make the project level keys shared by the four kinds of trigger files.
 
@@ -532,7 +554,7 @@ def _get_trigger_project_data(action: str, timestamp: str, parent_project: Paren
             "action_user_email": user_obj.email,
             "datasets": []}
 
-def _get_trigger_dataset_entry(dataset_obj: Dataset, dataset_files) -> dict:
+def _get_trigger_dataset_entry(dataset_obj: Dataset, dataset_files: Iterable[DatasetFile]) -> _TriggerDatasetEntry:
     """
     Make the entry of one dataset in the datasets list of a trigger file.
 
@@ -549,7 +571,7 @@ def _get_trigger_dataset_entry(dataset_obj: Dataset, dataset_files) -> dict:
             "lane": dataset_obj.lane,
             "files": {dataset_file.id: {"readset_id": dataset_file.readset.id, "filepath": dataset_file.file_path} for dataset_file in dataset_files}}
 
-def _write_trigger_files(files: list[tuple[str, dict]]):
+def _write_trigger_files(files: list[tuple[str, _TriggerFileContent]]):
     """
     Write trigger files. All the .tmp files are written first, then all of them are renamed to their final name,
     because the consumer reacts to the rename.
@@ -623,7 +645,7 @@ def create_validation_info_file(dataset_obj: Dataset, validator_obj: User, is_va
 
     return file_path, errors, warnings
 
-def _build_release_info(datasets_readsets: list[tuple[Dataset, list[Readset]]], releaser_obj: User, is_release_revocation: bool = False):
+def _build_release_info(datasets_readsets: list[tuple[Dataset, list[Readset]]], releaser_obj: User, is_release_revocation: bool = False) -> tuple[str | None, _TriggerFileContent | None, list[str], list[str]]:
     """
     Build the path and the content of a release trigger file, without writing it.
 
@@ -683,7 +705,7 @@ def create_release_info_file(datasets_readsets: list[tuple[Dataset, list[Readset
         `warnings`: Warnings generated during the processing.
     """
     file_path, released_data, errors, warnings = _build_release_info(datasets_readsets, releaser_obj, is_release_revocation)
-    if file_path is None:
+    if file_path is None or released_data is None:
         return None, errors, warnings
     try:
         _write_trigger_files([(file_path, released_data)])
