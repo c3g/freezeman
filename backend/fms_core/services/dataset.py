@@ -657,8 +657,8 @@ def _build_release_info(datasets_readsets: list[tuple[Dataset, list[Readset]]], 
     Returns:
         Tuple with the file path (None if there is nothing to write), the content, the errors and the warnings.
     """
-    errors = []
-    warnings = []
+    errors: list[str] = []
+    warnings: list[str] = []
     file_prefix = ["released", "recalled"]
 
     datasets_readsets = [(dataset_obj, readsets_obj) for dataset_obj, readsets_obj in datasets_readsets if readsets_obj]
