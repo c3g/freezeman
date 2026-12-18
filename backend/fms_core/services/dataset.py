@@ -1,6 +1,7 @@
 import json
 from os import path, rename, remove
 from decimal import Decimal
+from collections import defaultdict
 
 from django.core.exceptions import ValidationError
 from django.utils import timezone
@@ -446,8 +447,8 @@ def set_datasets_release_status(dataset_ids: list[int], release_status: ReleaseS
     try:
         with transaction.atomic():
             release_status_timestamp = timezone.now()
-            released_by_project: dict[str, list[tuple[Dataset, list[Readset]]]] = {}
-            recalled_by_project: dict[str, list[tuple[Dataset, list[Readset]]]] = {}
+            released_by_project: defaultdict[str, list[tuple[Dataset, list[Readset]]]] = defaultdict(list)
+            recalled_by_project: defaultdict[str, list[tuple[Dataset, list[Readset]]]] = defaultdict(list)
             for dataset_id in unique_dataset_ids:
                 dataset_obj = datasets_by_id[dataset_id]
                 external_id = dataset_obj.project.parent_project.external_id
@@ -467,9 +468,9 @@ def set_datasets_release_status(dataset_ids: list[int], release_status: ReleaseS
                 else:
                     create_archived_comment_for_model(Dataset, dataset_id, AUTOMATED_COMMENT_DATASET_RELEASED(len(readsets_released), counts_by_dataset[dataset_id] - len(readsets_released)))
                 if readsets_released:
-                    released_by_project.setdefault(external_id, []).append((dataset_obj, readsets_released))
+                    released_by_project[external_id].append((dataset_obj, readsets_released))
                 if readsets_recalled:
-                    recalled_by_project.setdefault(external_id, []).append((dataset_obj, readsets_recalled))
+                    recalled_by_project[external_id].append((dataset_obj, readsets_recalled))
 
             # Stage all the trigger files before moving any of them in place, to keep small the window where a failure leaves a file behind.
             files_to_write = []
