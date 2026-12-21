@@ -24,7 +24,11 @@ const renderSample = (sample, sampleKind) => {
   )
 }
 
-const renderProcessMeasurement = (processMeasurement) => <>{processMeasurement.volume_used} µL</>
+const renderProcessMeasurement = (processMeasurement) => (
+  <React.Fragment key={processMeasurement.id}>{
+    processMeasurement.volume_used} µL
+  </React.Fragment>
+)
 
 const renderListHeader = (container) => {
   return (
