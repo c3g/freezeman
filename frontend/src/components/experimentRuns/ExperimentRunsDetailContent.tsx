@@ -22,8 +22,6 @@ import ExperimentRunValidation from './ExperimentRunValidation'
 import ExperimentRunsSamples from './ExperimentRunsSamples'
 import DatasetTable from '../datasets/DatasetTable'
 
-const { TabPane } = Tabs
-
 const pageStyle = {
 	padding: 0,
 	overflow: 'scroll',
@@ -126,43 +124,72 @@ export function ExperimentRunsDetailContent({ experimentRun, container, process 
 			<AppPageHeader title={`Experiment ${experimentRun.id}`} />
 
 			<PageContent loading={false} style={pageStyle} tabs={true}>
-				<Tabs activeKey={activeKey} onChange={setActiveKey} size="large" type="card" style={{padding: "1em"}}>
-					<TabPane tab="Overview" key="overview">
-						<ExperimentRunOverview experimentRun={experimentRun} container={container} process={process}/>
-					</TabPane>
-
-					<TabPane tab="Steps" key="steps">
-						<ProcessProperties
-							propertyIDs={process.children_properties}
-							protocolName={protocolsByID[processesByID[experimentRun.process]?.protocol]?.name}
-						/>
-						{experimentRun.children_processes?.map((id) => {
-							const process = processesByID[id]
-							return (
+				<Tabs activeKey={activeKey} onChange={setActiveKey} size="large" type="card" style={{padding: "1em"}} items={[
+					{
+						label: "Overview",
+						key: "overview",
+						children: (
+							<ExperimentRunOverview
+							experimentRun={experimentRun}
+							container={container}
+							process={process}
+							/>
+						),
+					},
+					{
+						label: "Steps",
+						key: "steps",
+						children: (
+							<>
+							<ProcessProperties
+								propertyIDs={process.children_properties}
+								protocolName={protocolsByID[processesByID[experimentRun.process]?.protocol]?.name}
+							/>
+							{experimentRun.children_processes?.map((id) => {
+								const process = processesByID[id]
+								return (
 								process && (
 									<>
-										<ProcessProperties
-											propertyIDs={process.children_properties}
-											protocolName={protocolsByID[process.protocol]?.name}
-										/>
+									<ProcessProperties
+										propertyIDs={process.children_properties}
+										protocolName={protocolsByID[process.protocol]?.name}
+									/>
 									</>
 								)
-							)
-						})}
-					</TabPane>
+								)
+							})}
+							</>
+						),
+					},
+				   {
+						label: `Samples (${container ? container.samples.length : ''})`,
+						key: "samples",
+						children: (
+							<ExperimentRunsSamples
+								container={container}
+								experimentRun={experimentRun}
+							/>
+						),
+					},
+					{
+						label: 'Validation',
+						key: 'validation',
+						children: (
+							<ExperimentRunValidation experimentRunId={experimentRun.id} />
+						),
+					},
 
-					<TabPane tab={`Samples (${container ? container.samples.length : ''})`} key="samples">
-						<ExperimentRunsSamples container={container} experimentRun={experimentRun} />
-					</TabPane>
-
-					<TabPane tab={'Validation'} key="validation">
-						<ExperimentRunValidation experimentRunId={experimentRun.id} />
-					</TabPane>
-
-					<TabPane tab={'Datasets'} key="datasets">
-						<DatasetTable run_id={experimentRun.id} scroll={{ x: '100%', y: '60vh' }}/>
-					</TabPane>
-				</Tabs>
+					{
+						label: 'Datasets',
+						key: 'datasets',
+						children: (
+							<DatasetTable
+							run_id={experimentRun.id}
+							scroll={{ x: '100%', y: '60vh' }}
+							/>
+						),
+					},
+]}/>
 			</PageContent>
 		</>
 	)
