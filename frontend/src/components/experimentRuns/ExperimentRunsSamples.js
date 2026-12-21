@@ -1,7 +1,7 @@
 import React from "react"
 import { connect } from "react-redux"
 
-import { Typography, List } from "antd"
+import { Typography, Listy, Empty } from "antd"
 import { withSample } from "../../utils/withItem"
 import { Link } from "react-router-dom"
 import { CheckCircleTwoTone, CloseCircleTwoTone } from "@ant-design/icons"
@@ -24,7 +24,11 @@ const renderSample = (sample, sampleKind) => {
   )
 }
 
-const renderProcessMeasurement = (processMeasurement) => <>{processMeasurement.volume_used} µL</>
+const renderProcessMeasurement = (processMeasurement) => (
+  <React.Fragment key={processMeasurement.id}>{
+    processMeasurement.volume_used} µL
+  </React.Fragment>
+)
 
 const renderListHeader = (container) => {
   return (
@@ -78,30 +82,42 @@ const ExperimentRunsSamples = ({
 
   return (
     <>
-      <List
-        itemLayout="horizontal"
-        header={renderListHeader(container)}
-        dataSource={samplesData}
-        renderItem={(sampleId) => {
-          const id = withSample(samplesByID, sampleId, (sample) => sample.id, "Loading...")
-          const sample = samplesByID[id]
-          return (
-            <List.Item>
-              <div>
-                {sample ? (
-                  renderSample(sample, sampleKindsByID[sample.sample_kind]?.name)
-                ) : (
-                  <>
-                    <Link to={`/samples/${sampleId}`}> Sample </Link>{" "}
-                    <Text type="secondary">loading...</Text>
-                  </>
-                )}
-              </div>
-              <div>{renderPMsForSampleID(sampleId)}</div>
-            </List.Item>
-          )
-        }}
-      />
+      <div style={{ paddingBlock: 12 }}>{renderListHeader(container)}</div>
+      {samplesData?.length > 0 ? (
+        <Listy
+          items={samplesData}
+          rowKey={(sampleId) => sampleId}
+          styles={{
+            item: {
+              padding: "12px 0",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+            },
+          }}
+          itemRender={(sampleId) => {
+            const id = withSample(samplesByID, sampleId, (sample) => sample.id, "Loading...")
+            const sample = samplesByID[id]
+            return (
+              <>
+                <div>
+                  {sample ? (
+                    renderSample(sample, sampleKindsByID[sample.sample_kind]?.name)
+                  ) : (
+                    <>
+                      <Link to={`/samples/${sampleId}`}> Sample </Link>{" "}
+                      <Text type="secondary">loading...</Text>
+                    </>
+                  )}
+                </div>
+                <div>{renderPMsForSampleID(sampleId)}</div>
+              </>
+            )
+          }}
+        />
+      ) : (
+        <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} />
+      )}
     </>
   )
 }

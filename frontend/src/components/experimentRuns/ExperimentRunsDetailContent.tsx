@@ -140,12 +140,12 @@ export function ExperimentRunsDetailContent({ experimentRun, container, process 
 							const process = processesByID[id]
 							return (
 								process && (
-									<>
+									<React.Fragment key={process.id}>
 										<ProcessProperties
 											propertyIDs={process.children_properties}
 											protocolName={protocolsByID[process.protocol]?.name}
 										/>
-									</>
+									</React.Fragment>
 								)
 							)
 						})}
