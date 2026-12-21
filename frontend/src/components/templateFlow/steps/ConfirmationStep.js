@@ -1,44 +1,37 @@
-import {Alert} from "antd";
-import React from "react";
-import {TemplatePreview} from "../TemplatePreview";
+import { Alert } from "antd"
+import React from "react"
+import { TemplatePreview } from "../TemplatePreview"
 
-export const ConfirmationStep = ({isSubmitting, isSubmitted, submitResult}) => (
+export const ConfirmationStep = ({ isSubmitting, isSubmitted, submitResult }) => (
   <div>
-    {isSubmitting &&
+    {isSubmitting && (
       <Alert
-        message="Submitting..."
+        title="Submitting..."
         description="Please wait while we submit your template..."
         type="warning"
         showIcon
       />
-    }
-    {isSubmitted && submitResult.valid &&
+    )}
+    {isSubmitted && submitResult.valid && (
       <Alert
-        message="Template submitted"
-        description={
-          <>
-            Your template was submitted succesfully :)
-          </>
-
-        }
+        title="Template submitted"
+        description={<>Your template was submitted succesfully :)</>}
         type="success"
         showIcon
       />
-    }
-    {isSubmitted && !submitResult.valid &&
+    )}
+    {isSubmitted && !submitResult.valid && (
       <Alert
-        message="Template submitted"
+        title="Template submitted"
         description={
           <>
-            <p>
-              Errors were found while submitting your template :(
-            </p>
+            <p>Errors were found while submitting your template :(</p>
             <TemplatePreview checkResult={submitResult} />
           </>
         }
         type="error"
         showIcon
       />
-    }
+    )}
   </div>
-);
+)

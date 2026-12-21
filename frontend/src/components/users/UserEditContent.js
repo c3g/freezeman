@@ -1,18 +1,18 @@
-import { Alert, Button, Checkbox, Form, Input, Select, Space, Tag } from "antd";
-import React, { useCallback, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { Alert, Button, Checkbox, Form, Input, Select, Space, Tag } from "antd"
+import React, { useCallback, useState } from "react"
+import { useNavigate, useParams } from "react-router-dom"
 
-import { requiredRules } from "../../constants";
-import { useAppDispatch, useAppSelector } from "../../hooks";
-import { user as EMPTY_USER } from "../../models/empty_models";
-import { add, update } from "../../modules/users/actions";
-import UsersTableActions from '../../modules/usersTable/actions';
-import { selectGroupsByID, selectUsersByID, selectUsersState } from "../../selectors";
-import * as Options from "../../utils/options";
-import { withUser } from "../../utils/withItem";
-import AppPageHeader from "../AppPageHeader";
-import PageContent from "../PageContent";
-import { useIsStaff } from "./useIsStaff";
+import { requiredRules } from "../../constants"
+import { useAppDispatch, useAppSelector } from "../../hooks"
+import { user as EMPTY_USER } from "../../models/empty_models"
+import { add, update } from "../../modules/users/actions"
+import UsersTableActions from "../../modules/usersTable/actions"
+import { selectGroupsByID, selectUsersByID, selectUsersState } from "../../selectors"
+import * as Options from "../../utils/options"
+import { withUser } from "../../utils/withItem"
+import AppPageHeader from "../AppPageHeader"
+import PageContent from "../PageContent"
+import { useIsStaff } from "./useIsStaff"
 
 const hiddenField = {
   position: "absolute",
@@ -22,18 +22,17 @@ const hiddenField = {
 
 function UserEditContent() {
   const dispatch = useAppDispatch()
-  const history = useNavigate();
+  const history = useNavigate()
   const usersByID = useAppSelector(selectUsersByID)
   const { isFetching, error } = useAppDispatch(selectUsersState)
   const groupsByID = useAppSelector(selectGroupsByID)
   const groups = Object.values(groupsByID)
 
-
-  const { id } = useParams();
+  const { id } = useParams()
   const isAdding = id === undefined
   const isAdmin = useIsStaff()
 
-  const user = usersByID[id];
+  const user = usersByID[id]
 
   if (!isFetching && !isAdding && !user) {
     withUser(usersByID, id, () => null, null)
@@ -58,16 +57,21 @@ function UserEditContent() {
 
   const onSubmit = () => {
     const data = serialize(formData, user)
-    const action =
-      isAdding ?
-        dispatch(add(data)).then(user => { history(`/users/${user.id}`) }) :
-        dispatch(update(id, data)).then(() => { history(`/users/${id}`) })
+    const action = isAdding
+      ? dispatch(add(data)).then((user) => {
+          history(`/users/${user.id}`)
+        })
+      : dispatch(update(id, data)).then(() => {
+          history(`/users/${id}`)
+        })
     action
-      .then(() => { 
-          setFormErrors({})
-          dispatch(UsersTableActions.refreshPage())
+      .then(() => {
+        setFormErrors({})
+        dispatch(UsersTableActions.refreshPage())
       })
-      .catch(err => { setFormErrors(err.data || {}) })
+      .catch((err) => {
+        setFormErrors(err.data || {})
+      })
   }
 
   const onCancel = useCallback(() => {
@@ -78,17 +82,17 @@ function UserEditContent() {
    * Render
    */
 
-  const title = isAdding ?
-    'Add User' :
-    `Update User ${user?.username ?? `${id} (loading...)`}`
+  const title = isAdding ? "Add User" : `Update User ${user?.username ?? `${id} (loading...)`}`
 
-  const props = name =>
-    !formErrors[name] ? { name } : {
-      name,
-      hasFeedback: true,
-      validateStatus: 'error',
-      help: formErrors[name],
-    }
+  const props = (name) =>
+    !formErrors[name]
+      ? { name }
+      : {
+          name,
+          hasFeedback: true,
+          validateStatus: "error",
+          help: formErrors[name],
+        }
 
   const errors = []
     .concat(formErrors?.non_field_errors)
@@ -98,9 +102,7 @@ function UserEditContent() {
 
   return (
     <>
-      <AppPageHeader
-        title={title}
-      />
+      <AppPageHeader title={title} />
       <PageContent>
         <Form
           key={key}
@@ -142,11 +144,7 @@ function UserEditContent() {
             {...props("password")}
             rules={isAdding ? requiredRules : undefined}
           >
-            <Input
-              type="password"
-              autoComplete="do-not-show-autocomplete"
-              disabled={!isAdmin}
-            />
+            <Input type="password" autoComplete="do-not-show-autocomplete" disabled={!isAdmin} />
           </Form.Item>
           <Form.Item label="First Name" {...props("first_name")} rules={requiredRules}>
             <Input disabled={!isAdmin} />
@@ -155,51 +153,46 @@ function UserEditContent() {
             <Input disabled={!isAdmin} />
           </Form.Item>
           <Form.Item label="Groups" {...props("groups")}>
-            {isAdmin ?
-              <Select
-                mode="multiple"
-                allowClear
-                options={groups.map(Options.renderGroup)}
-              /> :
-              user?.groups?.length > 0 ?
-                user?.groups.map(groupId => groupsByID[groupId]).map(Options.renderGroup).map(o => <Tag variant="outlined" key={o.value}>{o.label}</Tag>) :
-                null
-            }
+            {isAdmin ? (
+              <Select mode="multiple" allowClear options={groups.map(Options.renderGroup)} />
+            ) : user?.groups?.length > 0 ? (
+              user?.groups
+                .map((groupId) => groupsByID[groupId])
+                .map(Options.renderGroup)
+                .map((o) => (
+                  <Tag variant="outlined" key={o.value}>
+                    {o.label}
+                  </Tag>
+                ))
+            ) : null}
           </Form.Item>
           <Form.Item label="Is Staff" {...props("is_staff")} valuePropName="checked">
-            {isAdmin ? <Checkbox /> : user?.is_staff ? 'Yes' : 'No'}
+            {isAdmin ? <Checkbox /> : user?.is_staff ? "Yes" : "No"}
           </Form.Item>
           <Form.Item label="Is Superuser" {...props("is_superuser")} valuePropName="checked">
-            {isAdmin ? <Checkbox /> : user?.is_superuser ? 'Yes' : 'No'}
+            {isAdmin ? <Checkbox /> : user?.is_superuser ? "Yes" : "No"}
           </Form.Item>
           <Form.Item label="Is Active" {...props("is_active")} valuePropName="checked">
-            {isAdmin ? <Checkbox /> : user?.is_active ? 'Yes' : 'No'}
+            {isAdmin ? <Checkbox /> : user?.is_active ? "Yes" : "No"}
           </Form.Item>
-          {formErrors == {} && errors.length > 0 &&
+          {formErrors == {} && errors.length > 0 && (
             <Alert
               showIcon
               type="error"
-              style={{ marginBottom: '1em' }}
-              message="Validation error(s)"
+              style={{ marginBottom: "1em" }}
+              title="Validation error(s)"
               description={
                 <ul>
-                  {
-                    errors.map(e =>
-                      <li key={e}>{e}</li>
-                    )
-                  }
+                  {errors.map((e) => (
+                    <li key={e}>{e}</li>
+                  ))}
                 </ul>
               }
             />
-          }
+          )}
           <Form.Item>
             <Space>
-              <Button
-                type="primary"
-                htmlType="submit"
-                loading={isFetching}
-                disabled={!isAdmin}
-              >
+              <Button type="primary" htmlType="submit" loading={isFetching} disabled={!isAdmin}>
                 Submit
               </Button>
               <Button onClick={onCancel}>Cancel</Button>
@@ -208,27 +201,23 @@ function UserEditContent() {
         </Form>
       </PageContent>
     </>
-  );
-};
+  )
+}
 
 function deserialize(values) {
-  if (!values)
-    return undefined
+  if (!values) return undefined
   const newValues = { ...values }
   return newValues
 }
 
 function serialize(values, original) {
   const newValues = { ...values }
-  if (!newValues.date_joined)
-    newValues.date_joined = new Date().toISOString()
+  if (!newValues.date_joined) newValues.date_joined = new Date().toISOString()
 
   if (original) {
-    Object.keys(newValues).forEach(key => {
-      if (key === 'id')
-        return
-      if (String(newValues[key] || '') === String(original[key] || ''))
-        delete newValues[key]
+    Object.keys(newValues).forEach((key) => {
+      if (key === "id") return
+      if (String(newValues[key] || "") === String(original[key] || "")) delete newValues[key]
     })
   }
 

@@ -288,7 +288,7 @@ const IndicesValidate = () => {
                 showIcon
                 type="error"
                 style={{ marginBottom: "1em" }}
-                message="Validation error(s)"
+                title="Validation error(s)"
                 description={
                   <ul>
                     {formErrors.non_field_errors.map((e) => (
