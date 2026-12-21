@@ -158,19 +158,46 @@ function StepTabs({step, studyID, uxSettings, removedTitle} : StepPanelProps) {
 	}
 
 	return (
-		<Tabs defaultActiveKey='ready' activeKey={uxSettings?.selectedSamplesTab} tabBarExtraContent={goToLab} size='small' onChange={handleTabSelection}>
-			<Tabs.TabPane tab={readyTab} key='ready'>
-				<StudyStepSamplesTable studyID={studyID} step={step} tableState={tableStates?.ready} settings={uxSettings}/>
-			</Tabs.TabPane>
-			<Tabs.TabPane tab={completedTab} key='completed'>
-				<CompletedSamplesTable studyID={studyID} step={step} tableState={tableStates?.completed} settings={uxSettings} workflowAction={'NEXT_STEP'}/>
-			</Tabs.TabPane>
-			{hasRemovedSamples && 
-			<Tabs.TabPane tab={removedTab} key='removed'>
-				<CompletedSamplesTable studyID={studyID} step={step} tableState={tableStates?.removed} settings={uxSettings} workflowAction={'DEQUEUE_SAMPLE'}/>
-			</Tabs.TabPane>
-			}
-		</Tabs>
+		<Tabs defaultActiveKey='ready' activeKey={uxSettings?.selectedSamplesTab} tabBarExtraContent={goToLab} size='small' onChange={handleTabSelection} items={[
+			{
+				label: readyTab,
+				key: 'ready',
+				children: (
+					<StudyStepSamplesTable
+						studyID={studyID}
+						step={step}
+						tableState={tableStates?.ready}
+						settings={uxSettings}
+					/>
+				),
+			},
+			{
+				label: completedTab,
+				key: 'completed',
+				children: (
+					<CompletedSamplesTable
+						studyID={studyID}
+						step={step}
+						tableState={tableStates?.completed}
+						settings={uxSettings}
+						workflowAction={'NEXT_STEP'}
+					/>
+				)
+			},
+			...(hasRemovedSamples ? [{
+				label: removedTab,
+				key: 'removed',
+				children: (
+					<CompletedSamplesTable
+						studyID={studyID}
+						step={step}
+						tableState={tableStates?.removed}
+						settings={uxSettings}
+						workflowAction={'DEQUEUE_SAMPLE'}
+					/>
+				)
+			}] : [])
+		]}/>
 	)
 }
 
