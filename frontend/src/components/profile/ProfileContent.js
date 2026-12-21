@@ -1,4 +1,4 @@
-import React, { useState, useRef } from "react"
+import React, { useState } from "react"
 import { connect } from "react-redux"
 import { useNavigate, useParams } from "react-router-dom"
 import { Alert, Button, Form, Input, Tag, Typography } from "antd"
@@ -172,16 +172,6 @@ const ProfileContent = ({ isFetching, groupsByID, user, error, updateSelf }) => 
       </PageContent>
     </>
   )
-}
-
-function uniqueKey(object) {
-  const ref = useRef(object)
-  let key = 1
-  if (ref.current !== object) {
-    ref.current = object
-    key++
-  }
-  return key
 }
 
 function deserialize(values) {
