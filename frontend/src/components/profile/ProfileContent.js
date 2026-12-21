@@ -1,13 +1,13 @@
-import React, { useState, useRef } from "react";
-import { connect } from "react-redux";
-import { useNavigate, useParams } from "react-router-dom";
-import { Alert, Button, Form, Input, Tag, Typography } from "antd";
-import { UserOutlined } from "@ant-design/icons";
+import React, { useState } from "react"
+import { connect } from "react-redux"
+import { useNavigate, useParams } from "react-router-dom"
+import { Alert, Button, Form, Input, Tag, Typography } from "antd"
+import { UserOutlined } from "@ant-design/icons"
 
-import AppPageHeader from "../AppPageHeader";
-import PageContent from "../PageContent";
+import AppPageHeader from "../AppPageHeader"
+import PageContent from "../PageContent"
 import * as Options from "../../utils/options"
-import { updateSelf } from "../../modules/users/actions";
+import { updateSelf } from "../../modules/users/actions"
 
 const { Title } = Typography
 
@@ -17,21 +17,20 @@ const hiddenField = {
   left: -10000,
 }
 
-const requiredRules = [{ required: true, message: 'Missing field' }]
+const requiredRules = [{ required: true, message: "Missing field" }]
 
-const mapStateToProps = state => ({
+const mapStateToProps = (state) => ({
   isFetching: state.users.isFetching,
   user: state.users.itemsByID[state.auth.currentUserID],
   error: state.users.error,
   groupsByID: state.groups.itemsByID,
-});
+})
 
-const actionCreators = { updateSelf };
+const actionCreators = { updateSelf }
 
 const ProfileContent = ({ isFetching, groupsByID, user, error, updateSelf }) => {
-  const history = useNavigate();
-  const [state, setState] = useState({ message: undefined, success: undefined });
-
+  const history = useNavigate()
+  const [state, setState] = useState({ message: undefined, success: undefined })
 
   /*
    * Form Data submission
@@ -62,9 +61,9 @@ const ProfileContent = ({ isFetching, groupsByID, user, error, updateSelf }) => 
     updateSelf(data)
       .then(() => {
         setFormErrors({})
-        setState({ message: 'Profile updated', success: true })
+        setState({ message: "Profile updated", success: true })
       })
-      .catch(err => {
+      .catch((err) => {
         setFormErrors(err.data || {})
       })
   }
@@ -73,13 +72,15 @@ const ProfileContent = ({ isFetching, groupsByID, user, error, updateSelf }) => 
    * Render
    */
 
-  const props = name =>
-    !formErrors[name] ? { name } : {
-      name,
-      hasFeedback: true,
-      validateStatus: 'error',
-      help: formErrors[name],
-    }
+  const props = (name) =>
+    !formErrors[name]
+      ? { name }
+      : {
+          name,
+          hasFeedback: true,
+          validateStatus: "error",
+          help: formErrors[name],
+        }
 
   const errors = []
     .concat(formErrors?.non_field_errors)
@@ -90,12 +91,12 @@ const ProfileContent = ({ isFetching, groupsByID, user, error, updateSelf }) => 
 
   return (
     <>
-      <AppPageHeader
-        title='Profile'
-      />
+      <AppPageHeader title="Profile" />
       <PageContent>
         <div>
-          <Title level={2}><UserOutlined /> {user?.username}</Title>
+          <Title level={2}>
+            <UserOutlined /> {user?.username}
+          </Title>
           <Form
             key={key}
             labelCol={{ span: 4 }}
@@ -119,26 +120,12 @@ const ProfileContent = ({ isFetching, groupsByID, user, error, updateSelf }) => 
               tabIndex="-1"
             />
 
-            <Form.Item label="Email">
-              {user?.email}
+            <Form.Item label="Email">{user?.email}</Form.Item>
+            <Form.Item label="Password" {...props("password")}>
+              <Input type="password" autoComplete="new-password" />
             </Form.Item>
-            <Form.Item
-              label="Password"
-              {...props("password")}
-            >
-              <Input
-                type="password"
-                autoComplete="new-password"
-              />
-            </Form.Item>
-            <Form.Item
-              label="(again)"
-              name="passwordValidation"
-            >
-              <Input
-                type="password"
-                autoComplete="new-password"
-              />
+            <Form.Item label="(again)" name="passwordValidation">
+              <Input type="password" autoComplete="new-password" />
             </Form.Item>
             <Form.Item label="First Name" {...props("first_name")} rules={requiredRules}>
               <Input />
@@ -147,76 +134,55 @@ const ProfileContent = ({ isFetching, groupsByID, user, error, updateSelf }) => 
               <Input />
             </Form.Item>
             <Form.Item label="Groups">
-              {user?.groups.map(groupId => groupsByID[groupId]).map(Options.renderGroup).map(o => <Tag variant="outlined" key={o.value}>{o.label}</Tag>)}
-              {user?.groups.length === 0 && 'None'}
+              {user?.groups
+                .map((groupId) => groupsByID[groupId])
+                .map(Options.renderGroup)
+                .map((o) => (
+                  <Tag variant="outlined" key={o.value}>
+                    {o.label}
+                  </Tag>
+                ))}
+              {user?.groups.length === 0 && "None"}
             </Form.Item>
-            <Form.Item label="Is Staff">
-              {user?.is_staff ? 'Yes' : 'No'}
-            </Form.Item>
-            <Form.Item label="Is Superuser">
-              {user?.is_superuser ? 'Yes' : 'No'}
-            </Form.Item>
-            {errors.length > 0 &&
+            <Form.Item label="Is Staff">{user?.is_staff ? "Yes" : "No"}</Form.Item>
+            <Form.Item label="Is Superuser">{user?.is_superuser ? "Yes" : "No"}</Form.Item>
+            {errors.length > 0 && (
               <Alert
                 showIcon
                 type="error"
-                style={{ marginBottom: '1em' }}
+                style={{ marginBottom: "1em" }}
                 message="Validation error(s)"
                 description={
                   <ul>
-                    {
-                      errors.map(e =>
-                        <li key={e}>{e}</li>
-                      )
-                    }
+                    {errors.map((e) => (
+                      <li key={e}>{e}</li>
+                    ))}
                   </ul>
                 }
               />
-            }
+            )}
             <Form.Item>
-              <Button
-                type="primary"
-                htmlType="submit"
-                loading={isFetching}
-              >
+              <Button type="primary" htmlType="submit" loading={isFetching}>
                 Update
               </Button>
             </Form.Item>
-            {state.success &&
-              <Alert
-                showIcon
-                type="success"
-                message={state.message}
-              />
-            }
+            {state.success && <Alert showIcon type="success" message={state.message} />}
           </Form>
         </div>
       </PageContent>
     </>
-  );
-};
-
-function uniqueKey(object) {
-  const ref = useRef(object)
-  let key = 1
-  if (ref.current !== object) {
-    ref.current = object
-    key++
-  }
-  return key
+  )
 }
 
 function deserialize(values) {
-  if (!values)
-    return undefined
+  if (!values) return undefined
   const newValues = { ...values }
   return newValues
 }
 
 function serialize(values, original) {
   const newValues = { ...values }
-  if (!newValues.date_joined)
-    newValues.date_joined = new Date().toISOString()
+  if (!newValues.date_joined) newValues.date_joined = new Date().toISOString()
 
   if (newValues.password) {
     if (newValues.password !== newValues.passwordValidation)
@@ -225,15 +191,13 @@ function serialize(values, original) {
   }
 
   if (original) {
-    Object.keys(newValues).forEach(key => {
-      if (key === 'id')
-        return
-      if (String(newValues[key] || '') === String(original[key] || ''))
-        delete newValues[key]
+    Object.keys(newValues).forEach((key) => {
+      if (key === "id") return
+      if (String(newValues[key] || "") === String(original[key] || "")) delete newValues[key]
     })
   }
 
   return newValues
 }
 
-export default connect(mapStateToProps, actionCreators)(ProfileContent);
+export default connect(mapStateToProps, actionCreators)(ProfileContent)
