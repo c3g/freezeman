@@ -20,7 +20,6 @@ import { FMSId } from '../../models/fms_api_models'
 import { SampleColumnID } from '../samples/SampleTableColumns'
 import { useNavigateToWorkflowAssignment } from '../management/WorkflowAssignmentPage'
 
-const { TabPane } = Tabs
 
 const ProjectsDetailedContentRoute = () => {
 	const projectID = useIDParam('id')
@@ -105,21 +104,32 @@ const ProjectsDetailedContent = ({project, studies} : ProjectsDetailedContentPro
 			{project && (
 				<PageContent loading={false} style={undefined}>
 					{ project && 
-						<Tabs activeKey={activeKey} onChange={setActiveKey} size="large" type="card" tabBarExtraContent={addStudyButton}>
-							<TabPane tab="Overview" key="overview" style={tabStyle}>
-								<ProjectOverview project={project} />
-							</TabPane>
-							<TabPane tab="Associated Samples" key="samples" style={tabStyle}>
-								<ProjectsAssociatedSamples projectID={project.id} />
-							</TabPane>	
-							{studies.map(study => {
-								return (
-									<TabPane tab={`Study ${study.letter}`} key={createStudyTabKey(study.id)} style={tabStyle}>
-										<StudyDetails studyId={study.id} handleRemoveStudy={handleRemoveStudy}/>
-									</TabPane>
-								)
-							})}
-						</Tabs>
+						<Tabs activeKey={activeKey} onChange={setActiveKey} size="large" type="card" tabBarExtraContent={addStudyButton} items={[
+							{
+								label: "Overview",
+								key: "overview",
+								style: tabStyle,
+								children: <ProjectOverview project={project} />,
+							},
+							{
+								label: "Associated Samples",
+								key: "samples",
+								style: tabStyle,
+								children: <ProjectsAssociatedSamples projectID={project.id} />,
+							},
+							...studies.map(study => ({
+									label: `Study ${study.letter}`,
+									key: createStudyTabKey(study.id),
+									style: tabStyle,
+									children: (
+										<StudyDetails
+										studyId={study.id}
+										handleRemoveStudy={handleRemoveStudy}
+										/>
+									),
+								})),
+	]}
+							/>
 					}
 				</PageContent>
 			)}
