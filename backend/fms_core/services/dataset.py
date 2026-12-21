@@ -499,6 +499,7 @@ class _TriggerDatasetFileEntry(TypedDict):
     filepath: str
 
 class _TriggerDatasetEntry(TypedDict):
+    project_name: str
     run_id: int
     run_name: str
     dataset_id: int
@@ -509,7 +510,6 @@ class _TriggerFileContent(TypedDict):
     data_release_action: str
     timestamp: str
     external_project_id: str
-    project_names: list[str]
     project_principal_investigator: str
     project_requestor_email: str
     action_user_email: str
@@ -531,7 +531,7 @@ def _make_trigger_file_name(action: str, external_project_id: str) -> tuple[str,
     name, extension = path.splitext(timestamped_name)
     return f"{name}_{get_unique_id()}{extension}", timestamp
 
-def _get_trigger_project_data(action: str, timestamp: str, parent_project: ParentProject, project_names: list[str], user_obj: User) -> _TriggerFileContent:
+def _get_trigger_project_data(action: str, timestamp: str, parent_project: ParentProject, user_obj: User) -> _TriggerFileContent:
     """
     Make the project level keys shared by the four kinds of trigger files.
 
@@ -539,7 +539,6 @@ def _get_trigger_project_data(action: str, timestamp: str, parent_project: Paren
         `action`: Value of data_release_action.
         `timestamp`: Timestamp in isoformat.
         `parent_project`: Hercules project of all the datasets of the file.
-        `project_names`: Names of the Freezeman projects of the datasets.
         `user_obj`: User that does the action.
 
     Returns:
@@ -548,7 +547,6 @@ def _get_trigger_project_data(action: str, timestamp: str, parent_project: Paren
     return {"data_release_action": action,
             "timestamp": timestamp,
             "external_project_id": parent_project.external_id,
-            "project_names": sorted(set(project_names)),
             "project_principal_investigator": parent_project.principal_investigator,
             "project_requestor_email": parent_project.requestor_email,
             "action_user_email": user_obj.email,
@@ -565,7 +563,8 @@ def _get_trigger_dataset_entry(dataset_obj: Dataset, dataset_files: Iterable[Dat
     Returns:
         The dictionary of the dataset entry.
     """
-    return {"run_id": dataset_obj.experiment_run.id,
+    return {"project_name": dataset_obj.project.name,
+            "run_id": dataset_obj.experiment_run.id,
             "run_name": dataset_obj.experiment_run.name,
             "dataset_id": dataset_obj.id,
             "lane": dataset_obj.lane,
@@ -634,7 +633,7 @@ def create_validation_info_file(dataset_obj: Dataset, validator_obj: User, is_va
     action = file_prefix[is_validation_revocation]
     filename, timestamp = _make_trigger_file_name(action, parent_project.external_id)
     file_path = path.join(VALIDATED_FILES_OUTPUT_PATH, filename)
-    validated_data = _get_trigger_project_data(action, timestamp, parent_project, [dataset_obj.project.name], validator_obj)
+    validated_data = _get_trigger_project_data(action, timestamp, parent_project, validator_obj)
     dataset_files = DatasetFile.objects.filter(readset__dataset=dataset_obj).select_related("readset")
     validated_data["datasets"].append(_get_trigger_dataset_entry(dataset_obj, dataset_files))
     try:
@@ -683,7 +682,7 @@ def _build_release_info(datasets_readsets: list[tuple[Dataset, list[Readset]]], 
     action = file_prefix[is_release_revocation]
     filename, timestamp = _make_trigger_file_name(action, parent_project.external_id)
     file_path = path.join(RELEASED_FILES_OUTPUT_PATH, filename)
-    released_data = _get_trigger_project_data(action, timestamp, parent_project, [dataset_obj.project.name for dataset_obj, _ in datasets_readsets], releaser_obj)
+    released_data = _get_trigger_project_data(action, timestamp, parent_project, releaser_obj)
     for dataset_obj, readsets_obj in datasets_readsets:
         dataset_files = DatasetFile.objects.filter(readset__in=readsets_obj).select_related("readset")
         released_data["datasets"].append(_get_trigger_dataset_entry(dataset_obj, dataset_files))

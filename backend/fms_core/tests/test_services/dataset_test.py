@@ -407,7 +407,8 @@ class DatasetServicesTestCase(TestCase):
         self.assertEqual(len(files), 1)
         self.assertEqual(files[0]["data_release_action"], "released")
         self.assertEqual(files[0]["external_project_id"], "P031553")
-        self.assertEqual(files[0]["project_names"], ["MY_NAME_IS_PROJECT"])
+        self.assertNotIn("project_names", files[0])
+        self.assertTrue(all(entry["project_name"] == "MY_NAME_IS_PROJECT" for entry in files[0]["datasets"]))
         self.assertEqual(sorted(entry["dataset_id"] for entry in files[0]["datasets"]), sorted([dataset_1.id, dataset_2.id]))
         self.assertTrue(all(len(entry["files"]) == 2 for entry in files[0]["datasets"]))
         self.assertTrue(Readset.objects.filter(dataset__in=[dataset_1, dataset_2], release_status=ReleaseStatus.RELEASED, released_by=self.currentuser).count() == 2)
@@ -426,6 +427,21 @@ class DatasetServicesTestCase(TestCase):
         files = self._read_trigger_files(released_dir)
         self.assertEqual(sorted(file["external_project_id"] for file in files), ["P031553", "P031554"])
         self.assertTrue(all(len(file["datasets"]) == 1 for file in files))
+
+    def test_set_datasets_release_status_two_freezeman_projects_one_file(self):
+        _, released_dir = self._use_trigger_folders()
+        sibling_project = Project.objects.create(name="MY_SIBLING_PROJECT", parent_project=self.project.parent_project)
+        dataset_1 = self._make_dataset(self.project, lane=1)
+        dataset_2 = self._make_dataset(sibling_project, lane=2)
+
+        _, errors, _ = set_datasets_release_status([dataset_1.id, dataset_2.id], ReleaseStatus.RELEASED, self.currentuser)
+
+        self.assertEqual(errors, [])
+        files = self._read_trigger_files(released_dir)
+        self.assertEqual(len(files), 1)
+        self.assertNotIn("project_names", files[0])
+        project_name_by_dataset = {entry["dataset_id"]: entry["project_name"] for entry in files[0]["datasets"]}
+        self.assertEqual(project_name_by_dataset, {dataset_1.id: "MY_NAME_IS_PROJECT", dataset_2.id: "MY_SIBLING_PROJECT"})
 
     def test_release_files_of_same_project_in_same_second_have_different_names(self):
         _, released_dir = self._use_trigger_folders()
@@ -553,7 +569,8 @@ class DatasetServicesTestCase(TestCase):
         files = self._read_trigger_files(validated_dir)
         self.assertEqual(len(files), 1)
         self.assertEqual(files[0]["data_release_action"], "validated")
-        self.assertEqual(files[0]["project_names"], ["MY_NAME_IS_PROJECT"])
+        self.assertNotIn("project_names", files[0])
         self.assertEqual(len(files[0]["datasets"]), 1)
+        self.assertEqual(files[0]["datasets"][0]["project_name"], "MY_NAME_IS_PROJECT")
         self.assertEqual(files[0]["datasets"][0]["dataset_id"], dataset.id)
         self.assertEqual(len(files[0]["datasets"][0]["files"]), 2)
