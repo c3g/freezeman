@@ -28,7 +28,6 @@ import {
 import SampleDetailsContentOverview from "./SampleDetailsContentOverview"
 
 const { Title } = Typography
-const { TabPane } = Tabs
 
 const depletedStyle = {
   display: "inline-block",
@@ -172,59 +171,80 @@ const SampleDetailsContent = () => {
           size="large"
           type="card"
           className={activeKey === "lineage" ? "lineage-tab-active" : ""}
-        >
-          <TabPane tab="Overview" key="overview" style={tabStyle}>
-            {id && <SampleDetailsContentOverview sampleID={Number(id)} />}
-          </TabPane>
+          items={[
+            {
+              label: "Overview",
+              key: "overview",
+              style: tabStyle,
+              children: id && <SampleDetailsContentOverview sampleID={Number(id)} />,
+            },
 
-          <TabPane
-            tab={`Processes (${processMeasurements.length})`}
-            key="processes"
-            style={tabStyle}
-          >
-            <SampleDetailsProcessMeasurements processMeasurements={processMeasurements} />
-          </TabPane>
-
-          <TabPane
-            tab={`Experiment (${experimentRunsIDs.length})`}
-            key="experiment"
-            style={tabStyle}
-          >
-            <ExperimentRunsListSection experimentRunsIDs={experimentRunsIDs} />
-          </TabPane>
-
-          <TabPane tab={"Associated Projects"} key="associated-projects" style={tabStyle}>
-            <SamplesAssociatedProjects sampleID={sample.id} />
-          </TabPane>
-
-          <TabPane tab={`Metadata`} key="metadata" style={tabStyle}>
-            <Title level={5} style={{ marginTop: "1rem" }}>
-              {" "}
-              Metadata{" "}
-            </Title>
-            <Descriptions bordered={true} size="small">
-              {sampleMetadata.map((metadata, index) => {
-                return (
-                  <Descriptions.Item key={index} label={metadata?.name}>
-                    {metadata?.value}{" "}
-                  </Descriptions.Item>
-                )
-              })}
-            </Descriptions>
-          </TabPane>
-
-          <TabPane tab={`Lineage`} key="lineage" style={lineageStyle}>
-            <SampleDetailsLineage
-              sample={sample}
-              handleSampleClick={navigateToSample}
-              handleProcessClick={navigateToProcess}
-            />
-          </TabPane>
-
-          <TabPane tab={`Pool`} key="pool" style={tabStyle}>
-            <SampleDetailsPool sample={sample}></SampleDetailsPool>
-          </TabPane>
-        </Tabs>
+            {
+              label: `Processes (${processMeasurements.length})`,
+              key: "processes",
+              style: tabStyle,
+              children: (
+                <SampleDetailsProcessMeasurements
+                  processMeasurements={processMeasurements}
+                />
+              ),
+          },
+          {
+            label: `Experiment (${experimentRunsIDs.length})`,
+            key: "experiment",
+            style: tabStyle,
+            children: (
+              <ExperimentRunsListSection experimentRunsIDs={experimentRunsIDs} />
+            ),
+          },
+          {
+            label: "Associated Projects",
+            key: "associated-projects",
+            style: tabStyle,
+            children: <SamplesAssociatedProjects sampleID={sample.id} />,
+          },
+          {
+            label: "Metadata",
+            key: "metadata",
+            style: tabStyle,
+            children: (
+              <>
+                <Title level={5} style={{ marginTop: "1rem" }}>
+                  {" "}
+                  Metadata{" "}
+                </Title>
+                <Descriptions bordered={true} size="small">
+                  {sampleMetadata.map((metadata, index) => {
+                    return (
+                      <Descriptions.Item key={index} label={metadata?.name}>
+                        {metadata?.value}{" "}
+                      </Descriptions.Item>
+                    )
+                  })}
+                </Descriptions>
+              </>
+            ),
+          },
+          {
+            label: "Lineage",
+            key: "lineage",
+            style: lineageStyle,
+            children: (
+              <SampleDetailsLineage
+                sample={sample}
+                handleSampleClick={navigateToSample}
+                handleProcessClick={navigateToProcess}
+              />
+            ),
+          },
+          {
+            label: "Pool",
+            key: "pool",
+            style: tabStyle,
+            children: <SampleDetailsPool sample={sample} />,
+          },
+        ]}
+      />
       </PageContent>
     </>
   )

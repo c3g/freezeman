@@ -2,7 +2,6 @@ import React from "react";
 import {Popover, Table, Tabs, Badge, Space} from "antd";
 import {WarningOutlined} from "@ant-design/icons";
 import innerHTMLPurified from "../../utils/innerHTMLPurified";
-const {TabPane} = Tabs;
 
 
 export const TemplatePreview = ({checkResult}) => {
@@ -15,16 +14,22 @@ export const TemplatePreview = ({checkResult}) => {
           {baseError.error}
         </p>)
     }
-    <Tabs size="large" type="card">
-      {checkResult.result_previews?.map((preview, index) =>
-         <TabPane tab={preview.name} key={index}>
-            {!checkResult.valid && renderResultWithErrors(preview)}
-            {renderResultWithWarnings(preview)}
-            {renderPreviewSheetTable(preview)}
-         </TabPane>
-      )}
-    </Tabs>
- </>
+<Tabs
+  size="large"
+  type="card"
+  items={checkResult.result_previews?.map((preview, index) => ({
+    label: preview.name,
+    key: String(index),
+    children: (
+      <>
+        {!checkResult.valid && renderResultWithErrors(preview)}
+        {renderResultWithWarnings(preview)}
+        {renderPreviewSheetTable(preview)}
+      </>
+    ),
+  }))}
+/>
+</>
 
 }
 
