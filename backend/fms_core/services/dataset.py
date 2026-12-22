@@ -49,7 +49,7 @@ def create_dataset(project_id: int,
     """
     Create a new dataset and return it. If an dataset exists already with the same natural key (project_id, experiment_run_id and lane),
     two options exist.
-    Option replace (replace=True): the existing dataset is returned, but the connected datasetfiles are deleted (in order to recreate them). 
+    Option replace (replace=True): the existing dataset is returned, but the connected datasetfiles are deleted (in order to recreate them).
     Option ignore (replace=False): the existing dataset is returned.
 
     Args:
@@ -61,7 +61,7 @@ def create_dataset(project_id: int,
         `replace`: option to replace the files when a dataset is resubmitted (choices : False (default), True).
 
     Returns:
-        Tuple containing the created Dataset, the error messages and the warning messages. 
+        Tuple containing the created Dataset, the error messages and the warning messages.
     """
     dataset = None
     errors = []
@@ -159,13 +159,13 @@ def create_dataset_file(readset: Readset,
 
     if not isinstance(readset, Readset):
         errors.append(f"Dataset file creation requires a valid readset instance.")
-    
+
     if not file_path:
         errors.append(f"Missing file path for dataset file.")
-    
+
     if not size:
         errors.append(f"Missing size for dataset file.")
-        
+
     if errors:
         return dataset_file, errors, warnings
 
@@ -187,7 +187,7 @@ def set_experiment_run_lane_validation_status(experiment_run_id: int, lane: int,
         `lane`: The integer that describe the lane being validated.
         `validation_status`: The validation status of the readset (choices : Available - 0 (default), Passed - 1, Failed - 2).
         `validated_by`: The user that set the validation status of the readset.
-    
+
     Returns:
         A tuple of the count of validation status set, errors and warnings
     """
@@ -210,7 +210,7 @@ def set_experiment_run_lane_validation_status(experiment_run_id: int, lane: int,
             count_status += count_for_current_dataset
             errors.extend(dataset_errors)
             warnings.extend(dataset_warnings)
-        
+
     else: # Error returns None, while a non-existant run name or lane will return 0.
         return None, errors, warnings
 
@@ -224,7 +224,7 @@ def set_dataset_validation_status(dataset_obj: Dataset, validation_status: Valid
         `dataset_obj`: Freezeman Dataset Object.
         `validation_status`: The validation status of the readset (choices : Available - 0 (default), Passed - 1, Failed - 2).
         `validated_by`: The user that set the validation status of the readset.
-    
+
     Returns:
         A tuple of the count of validation status set, errors and warnings
     """
@@ -256,7 +256,7 @@ def set_dataset_validation_status(dataset_obj: Dataset, validation_status: Valid
                                                                     is_validation_revocation=is_status_revocation)
         errors.extend(errors_file)
         warnings.extend(warnings_file)
-    
+
     return count_status, errors, warnings
 
 def get_experiment_run_lane_validation_status(experiment_run_id: int, lane: int):
@@ -266,7 +266,7 @@ def get_experiment_run_lane_validation_status(experiment_run_id: int, lane: int)
     Args:
         `experiment_run_id`: Freezeman run id.
         `lane`: The integer that describe the lane.
-    
+
     Returns:
         A tuple with the validation status, errors and warnings
     """
@@ -720,7 +720,7 @@ def ingest_run_validation_report(report_json, submitter_obj: User):
     Ingest information from a json formated report submitted at the end of the run processing.
     The information provided pertaining to the data delivery (FASTQ and BAM file path)
     and run validation (metrics tied to the run) are stored in freezeman.
-    
+
     Args:
         `report_json`: Content of the report in a valid json format.
         `submitter_obj`: User that is submitting the report_json.
@@ -774,7 +774,7 @@ def ingest_run_validation_report(report_json, submitter_obj: User):
             except Project.DoesNotExist as err:
                 errors.append(f"Submitted project id {project_id} does not exist.")
                 return (datasets, dataset_files, errors, warnings)
-            
+
             dataset_key = (project_id, experiment_run_id, lane)
             if dataset_key not in datasets:
                 dataset, errors, warnings = create_dataset(project_id=project_id,
@@ -845,7 +845,7 @@ def ingest_run_validation_report(report_json, submitter_obj: User):
                         other_matching_site_ratio = other_match_values["percent_match"]
                         other_compared_sites = other_match_values["n_sites"]
                         matches_by_biosample_id[other_biosample_id] = {"matching_site_ratio": (Decimal(str(other_matching_site_ratio))/100).quantize(Decimal("0.00001")), "compared_sites": other_compared_sites}
-                        
+
                 errors_matches, warnings_matches = create_sample_identity_matches(tested_identity=tested_identity,
                                                                                   matches_by_biosample_id=matches_by_biosample_id,
                                                                                   readset_obj=readset_obj)
@@ -858,7 +858,7 @@ def ingest_run_validation_report(report_json, submitter_obj: User):
                 else:
                     pass # This is the expected result. No match is to be expected from sample without identity.
         for dataset_id in dataset_missing_identity_info: # write missing identity match warnings to the archived comments.
-            create_archived_comment_for_model(Dataset, dataset_id, AUTOMATED_COMMENT_DATASET_MISSING_IDENTITY_MATCH_INFO())                    
+            create_archived_comment_for_model(Dataset, dataset_id, AUTOMATED_COMMENT_DATASET_MISSING_IDENTITY_MATCH_INFO())
 
     else:
         errors.append("Experiment run ID missing.")
