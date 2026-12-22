@@ -1,3 +1,4 @@
+import datetime
 import json
 from os import path, rename, remove
 from decimal import Decimal
@@ -285,7 +286,7 @@ def get_experiment_run_lane_validation_status(experiment_run_id: int, lane: int)
 
     return validation_status, errors, warnings
 
-def _update_readset_release_status(readset: Readset, release_status: ReleaseStatus, release_status_timestamp, released_by: User) -> tuple[bool, bool, bool]:
+def _update_readset_release_status(readset: Readset, new_release_status: ReleaseStatus, new_release_status_timestamp: datetime.datetime, released_by: User) -> tuple[bool, bool, bool]:
     """
     Set the release status of one readset and save it. Both release services call it, so the rules stay in one place.
 
@@ -299,17 +300,17 @@ def _update_readset_release_status(readset: Readset, release_status: ReleaseStat
         A tuple of three booleans: the readset is now released, the readset is recalled (it was released and is not anymore), the readset is reset to available.
     """
     previous_status = readset.release_status
-    readset.release_status = release_status
-    if release_status == ReleaseStatus.AVAILABLE:
+    readset.release_status = new_release_status
+    if new_release_status == ReleaseStatus.AVAILABLE:
         readset.release_status_timestamp = None
         readset.released_by = None
     else:
-        readset.release_status_timestamp = release_status_timestamp
+        readset.release_status_timestamp = new_release_status_timestamp
         readset.released_by = released_by
     readset.save()
-    is_released = release_status == ReleaseStatus.RELEASED
-    is_recalled = release_status != ReleaseStatus.RELEASED and previous_status == ReleaseStatus.RELEASED
-    is_reset = release_status == ReleaseStatus.AVAILABLE
+    is_released = new_release_status == ReleaseStatus.RELEASED
+    is_recalled = new_release_status != ReleaseStatus.RELEASED and previous_status == ReleaseStatus.RELEASED
+    is_reset = new_release_status == ReleaseStatus.AVAILABLE
     return is_released, is_recalled, is_reset
 
 def set_dataset_release_status(dataset_id: int, readsets_release_status: dict[str, ReleaseStatus], released_by: User):
