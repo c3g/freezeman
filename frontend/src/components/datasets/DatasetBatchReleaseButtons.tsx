@@ -11,9 +11,9 @@ import { notifyError, notifySuccess } from "../../modules/notification/actions"
 import { INFINITE_DURATION } from "../../modules/notification/models"
 
 const ACTION_LABELS = {
-  [ReleaseStatus.RELEASED]: { button: "Release all", verb: "Release" },
-  [ReleaseStatus.BLOCKED]: { button: "Block all", verb: "Block" },
-  [ReleaseStatus.AVAILABLE]: { button: "Reset all release status", verb: "Reset the release status of" },
+  [ReleaseStatus.RELEASED]: { button: "Release selected", verb: "Release" },
+  [ReleaseStatus.BLOCKED]: { button: "Block selected", verb: "Block" },
+  [ReleaseStatus.AVAILABLE]: { button: "Reset selected", verb: "Reset the release status of" },
 } as const
 
 /**
