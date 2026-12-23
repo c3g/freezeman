@@ -288,7 +288,7 @@ def get_experiment_run_lane_validation_status(experiment_run_id: int, lane: int)
 
 def _update_readsets_release_status(readsets_release_status: list[tuple[Readset, ReleaseStatus]], new_release_status_timestamp: datetime.datetime, released_by: User) -> tuple[list[Readset], list[Readset], bool]:
     """
-    Set the release status of each given readset and save it. Both release services call it, so the rules stay in one place.
+    Set the release status of each given readset and save it.
 
     Args:
         `readsets_release_status`: List of pairs of a readset to update and its new release status (choices : Available - 0, Released - 1, Blocked - 2).
@@ -318,110 +318,42 @@ def _update_readsets_release_status(readsets_release_status: list[tuple[Readset,
             readsets_recalled.append(readset)
     return readsets_released, readsets_recalled, is_reset
 
-def set_dataset_release_status(dataset_id: int, readsets_release_status: dict[str, ReleaseStatus], released_by: User):
+def set_datasets_release_status(readsets_release_status_by_dataset: dict[int, dict[int, ReleaseStatus]], released_by: User) -> tuple[dict[int, int] | None, list[str], list[str]]:
     """
-    Set release_status for readsets of the given dataset.
+    Set the release status of the given readsets of each given dataset, and write one released and one recalled trigger file for each Hercules project.
+    The action is all-or-nothing: a single invalid dataset refuses the whole request and nothing changes.
 
     Args:
-        `dataset_id`: Freezeman Dataset ID.
-        `readsets_release_status`: dictionary mapping readset id to a valid release status (choices : Available - 0 (default), Released - 1, Blocked - 2).
-        `released_by`: The user that set the release status.
+        `readsets_release_status_by_dataset`: Dictionary of Freezeman Dataset ID to a dictionary of readset ID to its new release status
+                                              (choices : Available - 0, Released - 1, Blocked - 2). Available is reserved to staff users.
+                                              After the change, the readsets of a dataset must be all Available or all not Available.
+        `released_by`: The user that sets the release status.
 
     Returns:
-        A tuple of the count of release status set, errors and warnings
+        A tuple of the dictionary of changed readset counts by dataset id, errors and warnings. The counts are None when there are errors.
     """
-    dataset_obj = None
-    errors = []
-    warnings = []
+    counts_by_dataset: dict[int, int] = {}
+    errors: list[str] = []
+    warnings: list[str] = []
 
-    if dataset_id is None:
-        errors.append(f"Missing dataset id.")
-    if any([id for id, status in readsets_release_status.items() if status not in ReleaseStatus.values]):
-        errors.append(f"The release status can only be {' or '.join([f'{value} ({name})' for value, name in ReleaseStatus.choices])}.")
-    if released_by is None or not isinstance(released_by, User):
-        errors.append(f"Missing released_by.")
-
-    if not errors:
-        try:
-            dataset_obj = Dataset.objects.get(id=dataset_id)
-        except Exception as e:
-            errors.append(f"Failed to get Dataset {dataset_id}.")
-            return None, errors, warnings # no good outcome to be expected.
-
-        if dataset_obj.project.parent_project is None:
-            errors.append(f"Cannot set release status for Dataset {dataset_id} because project {dataset_obj.project.name} is missing an external project id.")
-            return None, errors, warnings
-
-        readset_ids = [int(i) for i in readsets_release_status.keys()]
-        readsets = Readset.objects.filter(dataset=dataset_id, id__in=readset_ids)
-
-        try:
-            release_status_timestamp = timezone.now()
-            readset_status_pairs = [(readset, readsets_release_status[str(readset.id)]) for readset in readsets]
-            readsets_released, readsets_recalled, is_status_reset = _update_readsets_release_status(readset_status_pairs, release_status_timestamp, released_by)
-            released_count = len(readsets_released)
-            count_status = len(readset_status_pairs)
-        except Exception as e:
-            errors.append(f"Error updating release status: {e}")
-            return None, errors, warnings
-
-        # Validate that all release status are set (released or blocked) at once.
-        readsets = list(Readset.objects.filter(dataset=dataset_id).all())
-        readset_count = len(readsets)
-        unset_count = len([readset.id for readset in readsets if readset.release_status==ReleaseStatus.AVAILABLE])
-        if unset_count > 0 and unset_count < readset_count:
-            errors.append(f"Cannot set only a subset of a dataset readsets status.")
-            return None, errors, warnings
-
-        if is_status_reset: # All readsets from a dataset should be set to available together
-            create_archived_comment_for_model(Dataset, dataset_id, AUTOMATED_COMMENT_DATASET_RELEASE_REVOKED())
-        else: # Some readsets are released and some are blocked
-            create_archived_comment_for_model(Dataset, dataset_id, AUTOMATED_COMMENT_DATASET_RELEASED(released_count, len(readset_ids) - released_count))
-
-        # each status submission may include released (released readset that were blocked initially or never released) and recalled (blocked readsets that were released initially)
-        _, errors_trigger, warnings_trigger = create_release_info_file([(dataset_obj, readsets_released)], released_by, is_release_revocation=False)
-        errors.extend(errors_trigger)
-        warnings.extend(warnings_trigger)
-        _, errors_recall, warnings_recall = create_release_info_file([(dataset_obj, readsets_recalled)], released_by, is_release_revocation=True)
-        errors.extend(errors_recall)
-        warnings.extend(warnings_recall)
-    else: # Error returns None, while a non-existant dataset will return 0.
-        return None, errors, warnings
-
-
-    return count_status, errors, warnings
-
-def set_datasets_release_status(dataset_ids: list[int], release_status: ReleaseStatus, released_by: User):
-    """
-    Set the same release_status for all the readsets of each given dataset, and write one release trigger file for each Hercules project.
-    The action is all-or-nothing: a single invalid dataset refuses the whole batch and nothing changes.
-
-    Args:
-        `dataset_ids`: List of Freezeman Dataset IDs.
-        `release_status`: Release status given to all readsets (choices : Available - 0, Released - 1, Blocked - 2). Available is reserved to staff users.
-        `released_by`: The user that set the release status.
-
-    Returns:
-        A tuple of the dictionary of readset counts by dataset id, errors and warnings. The counts are None when there are errors.
-    """
-    counts_by_dataset = {}
-    errors = []
-    warnings = []
-
-    if not dataset_ids:
+    requested_statuses = [status for readsets_status in readsets_release_status_by_dataset.values() for status in readsets_status.values()]
+    if not readsets_release_status_by_dataset:
         errors.append(f"Missing dataset ids.")
-    if release_status not in ReleaseStatus.values:
+    if any(status not in ReleaseStatus.values for status in requested_statuses):
         errors.append(f"The release status can only be {' or '.join([f'{value} ({name})' for value, name in ReleaseStatus.choices])}.")
     if released_by is None or not isinstance(released_by, User):
         errors.append(f"Missing released_by.")
-    elif release_status == ReleaseStatus.AVAILABLE and not released_by.is_staff:
+    elif ReleaseStatus.AVAILABLE in requested_statuses and not released_by.is_staff:
         errors.append(f"Only a staff user can reset the release status.")
     if errors:
         return None, errors, warnings
 
-    unique_dataset_ids = list(dict.fromkeys(dataset_ids)) # remove duplicates from a list while preserving the original order
-    datasets_by_id = {dataset.id: dataset for dataset in Dataset.objects.filter(id__in=unique_dataset_ids).select_related("project__parent_project", "experiment_run")}
-    for dataset_id in unique_dataset_ids:
+    dataset_ids = list(readsets_release_status_by_dataset.keys())
+    datasets_by_id = {dataset.id: dataset for dataset in Dataset.objects.filter(id__in=dataset_ids).select_related("project__parent_project", "experiment_run")}
+    readsets_by_dataset: dict[int, list[Readset]] = defaultdict(list)
+    for readset in Readset.objects.filter(dataset__in=dataset_ids):
+        readsets_by_dataset[readset.dataset_id].append(readset)
+    for dataset_id, readsets_status in readsets_release_status_by_dataset.items():
         dataset_obj = datasets_by_id.get(dataset_id)
         if dataset_obj is None:
             errors.append(f"Failed to get Dataset {dataset_id}.")
@@ -429,14 +361,17 @@ def set_datasets_release_status(dataset_ids: list[int], release_status: ReleaseS
         if dataset_obj.project.parent_project is None:
             errors.append(f"Cannot set release status for Dataset {dataset_id} because project {dataset_obj.project.name} is missing an external project id.")
             continue
-        readsets = Readset.objects.filter(dataset=dataset_obj)
-        if not readsets.exists():
-            errors.append(f"Cannot set release status for Dataset {dataset_id} because it has no readset.")
+        readsets = readsets_by_dataset[dataset_id]
+        unknown_readset_ids = set(readsets_status.keys()) - {readset.id for readset in readsets}
+        if unknown_readset_ids:
+            errors.append(f"Readset {', '.join(str(readset_id) for readset_id in sorted(unknown_readset_ids))} is not in Dataset {dataset_id}.")
             continue
-        if readsets.filter(validation_status=ValidationStatus.AVAILABLE).exists():
+        if any(readset.validation_status == ValidationStatus.AVAILABLE for readset in readsets):
             errors.append(f"Cannot set release status for Dataset {dataset_id} because its lane is not validated.")
-        if not released_by.is_staff and readsets.filter(release_status_timestamp__isnull=False).exists():
-            errors.append(f"Cannot set release status for Dataset {dataset_id} because it has already been released or blocked.")
+        final_statuses = [readsets_status.get(readset.id, readset.release_status) for readset in readsets]
+        available_count = sum(status == ReleaseStatus.AVAILABLE for status in final_statuses)
+        if 0 < available_count < len(final_statuses):
+            errors.append(f"Cannot set only a subset of the readsets status of Dataset {dataset_id}.")
     if errors:
         return None, errors, warnings
 
@@ -445,16 +380,18 @@ def set_datasets_release_status(dataset_ids: list[int], release_status: ReleaseS
             release_status_timestamp = timezone.now()
             released_by_project: defaultdict[str, list[tuple[Dataset, list[Readset]]]] = defaultdict(list)
             recalled_by_project: defaultdict[str, list[tuple[Dataset, list[Readset]]]] = defaultdict(list)
-            for dataset_id in unique_dataset_ids:
+            for dataset_id, readsets_status in readsets_release_status_by_dataset.items():
                 dataset_obj = datasets_by_id[dataset_id]
                 external_id = dataset_obj.project.parent_project.external_id
-                readsets = list(Readset.objects.filter(dataset=dataset_obj))
-                readsets_released, readsets_recalled, is_status_reset = _update_readsets_release_status([(readset, release_status) for readset in readsets], release_status_timestamp, released_by)
-                counts_by_dataset[dataset_id] = len(readsets)
+                readset_status_pairs = [(readset, readsets_status[readset.id]) for readset in readsets_by_dataset[dataset_id] if readset.id in readsets_status]
+                counts_by_dataset[dataset_id] = len(readset_status_pairs)
+                if not readset_status_pairs:
+                    continue
+                readsets_released, readsets_recalled, is_status_reset = _update_readsets_release_status(readset_status_pairs, release_status_timestamp, released_by)
                 if is_status_reset:
                     create_archived_comment_for_model(Dataset, dataset_id, AUTOMATED_COMMENT_DATASET_RELEASE_REVOKED())
                 else:
-                    create_archived_comment_for_model(Dataset, dataset_id, AUTOMATED_COMMENT_DATASET_RELEASED(len(readsets_released), counts_by_dataset[dataset_id] - len(readsets_released)))
+                    create_archived_comment_for_model(Dataset, dataset_id, AUTOMATED_COMMENT_DATASET_RELEASED(len(readsets_released), len(readset_status_pairs) - len(readsets_released)))
                 if readsets_released:
                     released_by_project[external_id].append((dataset_obj, readsets_released))
                 if readsets_recalled:
@@ -477,6 +414,35 @@ def set_datasets_release_status(dataset_ids: list[int], release_status: ReleaseS
         return None, [str(err)], warnings
 
     return counts_by_dataset, errors, warnings
+
+def set_all_readsets_release_status(dataset_ids: list[int], release_status: ReleaseStatus, released_by: User) -> tuple[dict[int, int] | None, list[str], list[str]]:
+    """
+    Set the same release status for all the readsets of each given dataset. See `set_datasets_release_status` for the rules and the trigger files.
+
+    Args:
+        `dataset_ids`: List of Freezeman Dataset IDs.
+        `release_status`: Release status given to all readsets (choices : Available - 0, Released - 1, Blocked - 2). Available is reserved to staff users.
+        `released_by`: The user that sets the release status.
+
+    Returns:
+        A tuple of the dictionary of readset counts by dataset id, errors and warnings. The counts are None when there are errors.
+    """
+    if not dataset_ids:
+        return None, [f"Missing dataset ids."], []
+
+    unique_dataset_ids = list(dict.fromkeys(dataset_ids)) # remove duplicates from a list while preserving the original order
+    readset_ids_by_dataset: dict[int, list[int]] = {dataset_id: [] for dataset_id in unique_dataset_ids}
+    for readset_id, dataset_id in Readset.objects.filter(dataset__in=unique_dataset_ids).values_list("id", "dataset_id"):
+        readset_ids_by_dataset[dataset_id].append(readset_id)
+    existing_dataset_ids = set(Dataset.objects.filter(id__in=unique_dataset_ids).values_list("id", flat=True))
+    # A missing dataset is reported by set_datasets_release_status.
+    errors = [f"Cannot set release status for Dataset {dataset_id} because it has no readset."
+              for dataset_id, readset_ids in readset_ids_by_dataset.items() if dataset_id in existing_dataset_ids and not readset_ids]
+    if errors:
+        return None, errors, []
+
+    return set_datasets_release_status({dataset_id: {readset_id: release_status for readset_id in readset_ids}
+                                        for dataset_id, readset_ids in readset_ids_by_dataset.items()}, released_by)
 
 class _TriggerFileError(Exception):
     """Raised when a trigger file cannot be created."""
@@ -653,7 +619,7 @@ def _build_release_info(datasets_readsets: list[tuple[Dataset, list[Readset]]], 
         return None, None, errors, warnings
 
     if not all(isinstance(dataset_obj, Dataset) for dataset_obj, _ in datasets_readsets):
-        errors.append(f"create_release_info_file requires valid dataset objects.")
+        errors.append(f"_build_release_info requires valid dataset objects.")
         return None, None, errors, warnings
 
     parent_projects = {dataset_obj.project.parent_project and dataset_obj.project.parent_project.external_id for dataset_obj, _ in datasets_readsets}
@@ -674,32 +640,6 @@ def _build_release_info(datasets_readsets: list[tuple[Dataset, list[Readset]]], 
         dataset_files = DatasetFile.objects.filter(readset__in=readsets_obj).select_related("readset")
         released_data["datasets"].append(_get_trigger_dataset_entry(dataset_obj, dataset_files))
     return file_path, released_data, errors, warnings
-
-def create_release_info_file(datasets_readsets: list[tuple[Dataset, list[Readset]]], releaser_obj: User, is_release_revocation: bool = False):
-    """
-    Once readsets in datasets get released, creates a file that lists the deliverables to be made available to the client.
-
-    Args:
-        `datasets_readsets`: List of tuples of a dataset and the list of its readsets that have their deliverable files ready for release to the client. All datasets must belong to the same Hercules project (external id).
-        `releaser_obj`: User that is releasing the data (presumably the PM).
-        `is_release_revocation`: Boolean indicating the list created need to revert a previous release on a subset of files. Defaults to False.
-
-    Returns:
-        Tuple with the following content:
-        `file_path`: File path to the json in case of success otherwise None.
-        `errors`: Errors generated during the processing.
-        `warnings`: Warnings generated during the processing.
-    """
-    file_path, released_data, errors, warnings = _build_release_info(datasets_readsets, releaser_obj, is_release_revocation)
-    if file_path is None or released_data is None:
-        return None, errors, warnings
-    try:
-        _write_trigger_files([(file_path, released_data)])
-    except _TriggerFileError as err:
-        file_path = None
-        errors.append(f"Failed to create release file trigger for Dataset {', '.join(str(dataset_obj.id) for dataset_obj, _ in datasets_readsets)}. Error : {str(err)}")
-
-    return file_path, errors, warnings
 
 def ingest_run_validation_report(report_json, submitter_obj: User):
     """

@@ -18,10 +18,9 @@ const ACTION_LABELS = {
 
 /**
  * Return the reason why a dataset cannot get a batch release action, or undefined if it can.
- * It copies the backend rule of `set_datasets_release_status` and the `canUpdateReleaseStatus`
- * rule of `ReadsetsListContent`.
+ * It copies the backend rules of `set_all_readsets_release_status` and `set_datasets_release_status`.
  */
-function getIneligibilityReason(dataset: FMSDataset, isAdmin: boolean): string | undefined {
+function getIneligibilityReason(dataset: FMSDataset): string | undefined {
   if (!dataset.external_project_id) {
     return "Its project has no external project ID"
   }
@@ -30,9 +29,6 @@ function getIneligibilityReason(dataset: FMSDataset, isAdmin: boolean): string |
   }
   if (dataset.validation_status === ValidationStatus.AVAILABLE) {
     return "Its lane is not validated"
-  }
-  if (!isAdmin && dataset.latest_release_update) {
-    return "Its release status was already set and only an admin can change it"
   }
   return undefined
 }
@@ -100,7 +96,7 @@ function DatasetBatchReleaseButtons({
     const eligibleDatasets: FMSDataset[] = []
     const ineligibleDatasets: { dataset: FMSDataset; reason: string }[] = []
     for (const dataset of selectedDatasets) {
-      const reason = getIneligibilityReason(dataset, isAdmin)
+      const reason = getIneligibilityReason(dataset)
       if (reason) {
         ineligibleDatasets.push({ dataset, reason })
       } else {
@@ -108,7 +104,7 @@ function DatasetBatchReleaseButtons({
       }
     }
     return { eligibleDatasets, ineligibleDatasets }
-  }, [isAdmin, selectedDatasets])
+  }, [selectedDatasets])
 
   const eligibleReadsetCount = useMemo(
     () => eligibleDatasets.reduce((total, dataset) => total + dataset.readset_count, 0),

@@ -13,7 +13,7 @@ from fms_core.services.dataset import (create_dataset,
                                        reset_dataset_content,
                                        set_experiment_run_lane_validation_status,
                                        get_experiment_run_lane_validation_status,
-                                       set_dataset_release_status,
+                                       set_all_readsets_release_status,
                                        set_datasets_release_status,
                                        get_dataset_root_folder)
 from fms_core.models._constants import ReleaseStatus, ValidationStatus, INDEX_READ_FORWARD, INDEX_READ_REVERSE
@@ -253,7 +253,7 @@ class DatasetServicesTestCase(TestCase):
         self.assertIn("missing an external project id", errors[0])
         self.assertEqual(warnings, [])
 
-    def test_set_dataset_release_status_missing_external_project_id(self):
+    def test_set_datasets_release_status_missing_external_project_id(self):
         dataset, _, _ = create_dataset(project_id=self.project_without_external.pk,
                                        experiment_run_id=self.experiment_run.pk,
                                        lane=1,
@@ -261,11 +261,10 @@ class DatasetServicesTestCase(TestCase):
         assert dataset is not None
 
         readset = Readset.objects.create(name="My_Readset", sample_name="My", dataset=dataset)
-        readset_ids = {str(readset.pk): ReleaseStatus.RELEASED}
 
-        count, errors, warnings = set_dataset_release_status(dataset_id=dataset.pk, readsets_release_status=readset_ids, released_by=self.currentuser)
+        counts, errors, warnings = set_datasets_release_status({dataset.pk: {readset.pk: ReleaseStatus.RELEASED}}, self.currentuser)
 
-        self.assertIsNone(count)
+        self.assertIsNone(counts)
         self.assertTrue(errors)
         self.assertIn("missing an external project id", errors[0])
         self.assertEqual(warnings, [])
@@ -372,8 +371,8 @@ class DatasetServicesTestCase(TestCase):
             self.addCleanup(patcher.stop)
         return validated_dir.name, released_dir.name
 
-    def _make_dataset(self, project: Project, lane: int, validation_status=ValidationStatus.PASSED, file_count: int = 2):
-        """Make a dataset of the test run with one readset that has file_count files."""
+    def _make_dataset(self, project: Project, lane: int, validation_status=ValidationStatus.PASSED, file_count: int = 2, readset_count: int = 1):
+        """Make a dataset of the test run with readset_count readsets that have file_count files each."""
         dataset, _, _ = create_dataset(project_id=project.id,
                                        experiment_run_id=self.experiment_run.id,
                                        lane=lane,
@@ -381,14 +380,15 @@ class DatasetServicesTestCase(TestCase):
         assert dataset is not None
         # Readset.clean() requires a timestamp and a user for any status other than AVAILABLE, and forbids them for AVAILABLE.
         validated = validation_status != ValidationStatus.AVAILABLE
-        readset = Readset.objects.create(name=f"Readset_{project.id}_{lane}",
-                                         sample_name="My",
-                                         dataset=dataset,
-                                         validation_status=validation_status,
-                                         validation_status_timestamp=timezone.now() if validated else None,
-                                         validated_by=self.currentuser if validated else None)
-        for index in range(file_count):
-            create_dataset_file(readset=readset, file_path=f"/path/{project.id}_{lane}_{index}.fastq.gz", size=3)
+        for readset_index in range(readset_count):
+            readset = Readset.objects.create(name=f"Readset_{project.id}_{lane}_{readset_index}",
+                                             sample_name="My",
+                                             dataset=dataset,
+                                             validation_status=validation_status,
+                                             validation_status_timestamp=timezone.now() if validated else None,
+                                             validated_by=self.currentuser if validated else None)
+            for index in range(file_count):
+                create_dataset_file(readset=readset, file_path=f"/path/{project.id}_{lane}_{readset_index}_{index}.fastq.gz", size=3)
         return dataset
 
     def _read_trigger_files(self, folder: str) -> list[dict]:
@@ -399,7 +399,7 @@ class DatasetServicesTestCase(TestCase):
         dataset_1 = self._make_dataset(self.project, lane=1)
         dataset_2 = self._make_dataset(self.project, lane=2)
 
-        counts, errors, warnings = set_datasets_release_status([dataset_1.id, dataset_2.id], ReleaseStatus.RELEASED, self.currentuser)
+        counts, errors, warnings = set_all_readsets_release_status([dataset_1.id, dataset_2.id], ReleaseStatus.RELEASED, self.currentuser)
 
         self.assertEqual(errors, [])
         self.assertEqual(counts, {dataset_1.id: 1, dataset_2.id: 1})
@@ -421,7 +421,7 @@ class DatasetServicesTestCase(TestCase):
         dataset_1 = self._make_dataset(self.project, lane=1)
         dataset_2 = self._make_dataset(other_project, lane=2)
 
-        _, errors, _ = set_datasets_release_status([dataset_1.id, dataset_2.id], ReleaseStatus.RELEASED, self.currentuser)
+        _, errors, _ = set_all_readsets_release_status([dataset_1.id, dataset_2.id], ReleaseStatus.RELEASED, self.currentuser)
 
         self.assertEqual(errors, [])
         files = self._read_trigger_files(released_dir)
@@ -434,7 +434,7 @@ class DatasetServicesTestCase(TestCase):
         dataset_1 = self._make_dataset(self.project, lane=1)
         dataset_2 = self._make_dataset(sibling_project, lane=2)
 
-        _, errors, _ = set_datasets_release_status([dataset_1.id, dataset_2.id], ReleaseStatus.RELEASED, self.currentuser)
+        _, errors, _ = set_all_readsets_release_status([dataset_1.id, dataset_2.id], ReleaseStatus.RELEASED, self.currentuser)
 
         self.assertEqual(errors, [])
         files = self._read_trigger_files(released_dir)
@@ -450,8 +450,8 @@ class DatasetServicesTestCase(TestCase):
 
         fixed_name = ("released_P031553_2026-01-01_00-00-00.json", "2026-01-01T00:00:00")
         with mock.patch("fms_core.services.dataset.make_timestamped_filename", return_value=fixed_name):
-            _, errors_1, _ = set_datasets_release_status([dataset_1.id], ReleaseStatus.RELEASED, self.currentuser)
-            _, errors_2, _ = set_datasets_release_status([dataset_2.id], ReleaseStatus.RELEASED, self.currentuser)
+            _, errors_1, _ = set_all_readsets_release_status([dataset_1.id], ReleaseStatus.RELEASED, self.currentuser)
+            _, errors_2, _ = set_all_readsets_release_status([dataset_2.id], ReleaseStatus.RELEASED, self.currentuser)
 
         self.assertEqual(errors_1 + errors_2, [])
         names = [name for name in os.listdir(released_dir) if name.endswith(".json")]
@@ -461,10 +461,10 @@ class DatasetServicesTestCase(TestCase):
     def test_set_datasets_release_status_block_released_writes_recall_file(self):
         _, released_dir = self._use_trigger_folders()
         dataset = self._make_dataset(self.project, lane=1)
-        set_datasets_release_status([dataset.id], ReleaseStatus.RELEASED, self.currentuser)
+        set_all_readsets_release_status([dataset.id], ReleaseStatus.RELEASED, self.currentuser)
         admin = User.objects.create_user(username="batch_admin", email="admin@example.com", is_staff=True)
 
-        counts, errors, _ = set_datasets_release_status([dataset.id], ReleaseStatus.BLOCKED, admin)
+        counts, errors, _ = set_all_readsets_release_status([dataset.id], ReleaseStatus.BLOCKED, admin)
 
         self.assertEqual(errors, [])
         self.assertEqual(counts, {dataset.id: 1})
@@ -475,7 +475,7 @@ class DatasetServicesTestCase(TestCase):
         _, released_dir = self._use_trigger_folders()
         dataset = self._make_dataset(self.project, lane=1)
 
-        counts, errors, _ = set_datasets_release_status([dataset.id], ReleaseStatus.BLOCKED, self.currentuser)
+        counts, errors, _ = set_all_readsets_release_status([dataset.id], ReleaseStatus.BLOCKED, self.currentuser)
 
         self.assertEqual(errors, [])
         self.assertEqual(counts, {dataset.id: 1})
@@ -485,10 +485,10 @@ class DatasetServicesTestCase(TestCase):
     def test_set_datasets_release_status_reset_by_staff_writes_recall_file(self):
         _, released_dir = self._use_trigger_folders()
         dataset = self._make_dataset(self.project, lane=1)
-        set_datasets_release_status([dataset.id], ReleaseStatus.RELEASED, self.currentuser)
+        set_all_readsets_release_status([dataset.id], ReleaseStatus.RELEASED, self.currentuser)
         admin = User.objects.create_user(username="batch_admin", email="admin@example.com", is_staff=True)
 
-        _, errors, _ = set_datasets_release_status([dataset.id], ReleaseStatus.AVAILABLE, admin)
+        _, errors, _ = set_all_readsets_release_status([dataset.id], ReleaseStatus.AVAILABLE, admin)
 
         self.assertEqual(errors, [])
         readset = Readset.objects.get(dataset=dataset)
@@ -503,7 +503,7 @@ class DatasetServicesTestCase(TestCase):
         dataset = self._make_dataset(self.project, lane=1)
         user = User.objects.create_user(username="batch_pm", email="pm@example.com", is_staff=False)
 
-        counts, errors, _ = set_datasets_release_status([dataset.id], ReleaseStatus.AVAILABLE, user)
+        counts, errors, _ = set_all_readsets_release_status([dataset.id], ReleaseStatus.AVAILABLE, user)
 
         self.assertIsNone(counts)
         self.assertTrue(errors)
@@ -515,19 +515,19 @@ class DatasetServicesTestCase(TestCase):
         not_validated = self._make_dataset(self.project, lane=2, validation_status=ValidationStatus.AVAILABLE)
         no_parent_project = self._make_dataset(self.project_without_external, lane=3)
         released_before = self._make_dataset(self.project, lane=4)
-        set_datasets_release_status([released_before.id], ReleaseStatus.RELEASED, self.currentuser)
+        set_all_readsets_release_status([released_before.id], ReleaseStatus.RELEASED, self.currentuser)
         for file_name in os.listdir(released_dir):
             os.remove(os.path.join(released_dir, file_name))
         user = User.objects.create_user(username="batch_pm", email="pm@example.com", is_staff=False)
 
-        counts, errors, _ = set_datasets_release_status([valid.id, not_validated.id, no_parent_project.id, released_before.id], ReleaseStatus.RELEASED, user)
+        counts, errors, _ = set_all_readsets_release_status([valid.id, not_validated.id, no_parent_project.id, released_before.id], ReleaseStatus.RELEASED, user)
 
         self.assertIsNone(counts)
-        self.assertEqual(len(errors), 3)
+        self.assertEqual(len(errors), 2)
         self.assertTrue(any(f"Dataset {not_validated.id}" in error and "not validated" in error for error in errors))
         self.assertTrue(any(f"Dataset {no_parent_project.id}" in error and "external project id" in error for error in errors))
-        self.assertTrue(any(f"Dataset {released_before.id}" in error and "already been released" in error for error in errors))
         self.assertEqual(Readset.objects.get(dataset=valid).release_status, ReleaseStatus.AVAILABLE)
+        self.assertEqual(Readset.objects.get(dataset=released_before).released_by, self.currentuser)
         self.assertEqual(self._read_trigger_files(released_dir), [])
 
     def test_set_datasets_release_status_file_write_failure_rolls_back(self):
@@ -535,21 +535,21 @@ class DatasetServicesTestCase(TestCase):
         dataset = self._make_dataset(self.project, lane=1)
 
         with mock.patch("fms_core.services.dataset._write_trigger_files", side_effect=Exception("disk full")):
-            counts, errors, _ = set_datasets_release_status([dataset.id], ReleaseStatus.RELEASED, self.currentuser)
+            counts, errors, _ = set_all_readsets_release_status([dataset.id], ReleaseStatus.RELEASED, self.currentuser)
 
         self.assertIsNone(counts)
         self.assertTrue(errors)
         self.assertEqual(Readset.objects.get(dataset=dataset).release_status, ReleaseStatus.AVAILABLE)
 
-    def test_set_dataset_release_status_writes_batch_of_one(self):
+    def test_set_datasets_release_status_writes_batch_of_one(self):
         _, released_dir = self._use_trigger_folders()
         dataset = self._make_dataset(self.project, lane=1)
         readset = Readset.objects.get(dataset=dataset)
 
-        count, errors, _ = set_dataset_release_status(dataset.id, {str(readset.id): ReleaseStatus.RELEASED}, self.currentuser)
+        counts, errors, _ = set_datasets_release_status({dataset.id: {readset.id: ReleaseStatus.RELEASED}}, self.currentuser)
 
         self.assertEqual(errors, [])
-        self.assertEqual(count, 1)
+        self.assertEqual(counts, {dataset.id: 1})
         files = self._read_trigger_files(released_dir)
         self.assertEqual(len(files), 1)
         self.assertEqual(files[0]["datasets"][0]["dataset_id"], dataset.id)
@@ -557,6 +557,105 @@ class DatasetServicesTestCase(TestCase):
         self.assertEqual(files[0]["datasets"][0]["run_id"], self.experiment_run.id)
         self.assertEqual(len(files[0]["datasets"][0]["files"]), 2)
         self.assertEqual(files[0]["action_user_email"], self.currentuser.email)
+
+    def _make_pm(self) -> User:
+        return User.objects.create_user(username="release_pm", email="pm@example.com", is_staff=False)
+
+    def test_set_datasets_release_status_mixed_statuses_in_one_dataset(self):
+        _, released_dir = self._use_trigger_folders()
+        dataset = self._make_dataset(self.project, lane=1, readset_count=2)
+        readset_1, readset_2 = Readset.objects.filter(dataset=dataset).order_by("id")
+
+        counts, errors, _ = set_datasets_release_status({dataset.id: {readset_1.id: ReleaseStatus.RELEASED, readset_2.id: ReleaseStatus.BLOCKED}}, self.currentuser)
+
+        self.assertEqual(errors, [])
+        self.assertEqual(counts, {dataset.id: 2})
+        files = self._read_trigger_files(released_dir)
+        self.assertEqual([file["data_release_action"] for file in files], ["released"])
+        self.assertEqual([file_entry["readset_id"] for file_entry in files[0]["datasets"][0]["files"].values()], [readset_1.id, readset_1.id])
+        readset_1.refresh_from_db()
+        readset_2.refresh_from_db()
+        self.assertEqual(readset_1.release_status, ReleaseStatus.RELEASED)
+        self.assertEqual(readset_2.release_status, ReleaseStatus.BLOCKED)
+
+    def test_set_datasets_release_status_non_staff_recalls_one_readset(self):
+        _, released_dir = self._use_trigger_folders()
+        dataset = self._make_dataset(self.project, lane=1, readset_count=2)
+        readset_1, readset_2 = Readset.objects.filter(dataset=dataset).order_by("id")
+        set_all_readsets_release_status([dataset.id], ReleaseStatus.RELEASED, self.currentuser)
+
+        counts, errors, _ = set_datasets_release_status({dataset.id: {readset_1.id: ReleaseStatus.BLOCKED}}, self._make_pm())
+
+        self.assertEqual(errors, [])
+        self.assertEqual(counts, {dataset.id: 1})
+        recalled = [file for file in self._read_trigger_files(released_dir) if file["data_release_action"] == "recalled"]
+        self.assertEqual(len(recalled), 1)
+        self.assertEqual({file_entry["readset_id"] for file_entry in recalled[0]["datasets"][0]["files"].values()}, {readset_1.id})
+        readset_2.refresh_from_db()
+        self.assertEqual(readset_2.release_status, ReleaseStatus.RELEASED)
+
+    def test_set_all_readsets_release_status_non_staff_blocks_released_dataset(self):
+        _, released_dir = self._use_trigger_folders()
+        dataset = self._make_dataset(self.project, lane=1)
+        set_all_readsets_release_status([dataset.id], ReleaseStatus.RELEASED, self.currentuser)
+
+        counts, errors, _ = set_all_readsets_release_status([dataset.id], ReleaseStatus.BLOCKED, self._make_pm())
+
+        self.assertEqual(errors, [])
+        self.assertEqual(counts, {dataset.id: 1})
+        recalled = [file for file in self._read_trigger_files(released_dir) if file["data_release_action"] == "recalled"]
+        self.assertEqual(len(recalled), 1)
+
+    def test_set_datasets_release_status_partly_available_is_refused(self):
+        _, released_dir = self._use_trigger_folders()
+        dataset = self._make_dataset(self.project, lane=1, readset_count=2)
+        readset_1, _ = Readset.objects.filter(dataset=dataset).order_by("id")
+
+        counts, errors, _ = set_datasets_release_status({dataset.id: {readset_1.id: ReleaseStatus.RELEASED}}, self.currentuser)
+
+        self.assertIsNone(counts)
+        self.assertTrue(any("subset" in error for error in errors))
+        self.assertFalse(Readset.objects.filter(dataset=dataset).exclude(release_status=ReleaseStatus.AVAILABLE).exists())
+        self.assertEqual(self._read_trigger_files(released_dir), [])
+
+    def test_set_datasets_release_status_readset_of_other_dataset_is_refused(self):
+        _, released_dir = self._use_trigger_folders()
+        dataset_1 = self._make_dataset(self.project, lane=1)
+        dataset_2 = self._make_dataset(self.project, lane=2)
+        readset_1 = Readset.objects.get(dataset=dataset_1)
+        readset_2 = Readset.objects.get(dataset=dataset_2)
+
+        counts, errors, _ = set_datasets_release_status({dataset_1.id: {readset_1.id: ReleaseStatus.RELEASED, readset_2.id: ReleaseStatus.RELEASED}}, self.currentuser)
+
+        self.assertIsNone(counts)
+        self.assertTrue(any(f"Readset {readset_2.id} is not in Dataset {dataset_1.id}" in error for error in errors))
+        self.assertFalse(Readset.objects.filter(dataset__in=[dataset_1, dataset_2]).exclude(release_status=ReleaseStatus.AVAILABLE).exists())
+        self.assertEqual(self._read_trigger_files(released_dir), [])
+
+    def test_set_datasets_release_status_lane_not_validated_is_refused(self):
+        _, released_dir = self._use_trigger_folders()
+        dataset = self._make_dataset(self.project, lane=1, validation_status=ValidationStatus.AVAILABLE)
+        readset = Readset.objects.get(dataset=dataset)
+
+        counts, errors, _ = set_datasets_release_status({dataset.id: {readset.id: ReleaseStatus.RELEASED}}, self.currentuser)
+
+        self.assertIsNone(counts)
+        self.assertTrue(any("not validated" in error for error in errors))
+        self.assertEqual(Readset.objects.get(dataset=dataset).release_status, ReleaseStatus.AVAILABLE)
+        self.assertEqual(self._read_trigger_files(released_dir), [])
+
+    def test_set_datasets_release_status_reset_by_non_staff_is_refused(self):
+        _, released_dir = self._use_trigger_folders()
+        dataset = self._make_dataset(self.project, lane=1)
+        readset = Readset.objects.get(dataset=dataset)
+        set_all_readsets_release_status([dataset.id], ReleaseStatus.RELEASED, self.currentuser)
+
+        counts, errors, _ = set_datasets_release_status({dataset.id: {readset.id: ReleaseStatus.AVAILABLE}}, self._make_pm())
+
+        self.assertIsNone(counts)
+        self.assertTrue(any("staff" in error for error in errors))
+        self.assertEqual(Readset.objects.get(dataset=dataset).release_status, ReleaseStatus.RELEASED)
+        self.assertFalse(any(file["data_release_action"] == "recalled" for file in self._read_trigger_files(released_dir)))
 
     def test_set_experiment_run_lane_validation_status_passed_writes_validated_file(self):
         validated_dir, _ = self._use_trigger_folders()
