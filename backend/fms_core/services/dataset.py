@@ -286,32 +286,37 @@ def get_experiment_run_lane_validation_status(experiment_run_id: int, lane: int)
 
     return validation_status, errors, warnings
 
-def _update_readset_release_status(readset: Readset, new_release_status: ReleaseStatus, new_release_status_timestamp: datetime.datetime, released_by: User) -> tuple[bool, bool, bool]:
+def _update_readsets_release_status(readsets_release_status: list[tuple[Readset, ReleaseStatus]], new_release_status_timestamp: datetime.datetime, released_by: User) -> tuple[list[Readset], list[Readset], bool]:
     """
-    Set the release status of one readset and save it. Both release services call it, so the rules stay in one place.
+    Set the release status of each given readset and save it. Both release services call it, so the rules stay in one place.
 
     Args:
-        `readset`: Readset to update.
-        `release_status`: New release status (choices : Available - 0, Released - 1, Blocked - 2).
-        `release_status_timestamp`: Timestamp to store when the status is not Available.
+        `readsets_release_status`: List of pairs of a readset to update and its new release status (choices : Available - 0, Released - 1, Blocked - 2).
+        `new_release_status_timestamp`: Timestamp to store when the status is not Available.
         `released_by`: The user that sets the release status.
 
     Returns:
-        A tuple of three booleans: the readset is now released, the readset is recalled (it was released and is not anymore), the readset is reset to available.
+        A tuple of the released readsets, the recalled readsets (they were released and are not anymore), and True if a readset is reset to available.
     """
-    previous_status = readset.release_status
-    readset.release_status = new_release_status
-    if new_release_status == ReleaseStatus.AVAILABLE:
-        readset.release_status_timestamp = None
-        readset.released_by = None
-    else:
-        readset.release_status_timestamp = new_release_status_timestamp
-        readset.released_by = released_by
-    readset.save()
-    is_released = new_release_status == ReleaseStatus.RELEASED
-    is_recalled = new_release_status != ReleaseStatus.RELEASED and previous_status == ReleaseStatus.RELEASED
-    is_reset = new_release_status == ReleaseStatus.AVAILABLE
-    return is_released, is_recalled, is_reset
+    readsets_released: list[Readset] = []
+    readsets_recalled: list[Readset] = []
+    is_reset = False
+    for readset, new_release_status in readsets_release_status:
+        previous_status = readset.release_status
+        readset.release_status = new_release_status
+        if new_release_status == ReleaseStatus.AVAILABLE:
+            readset.release_status_timestamp = None
+            readset.released_by = None
+            is_reset = True
+        else:
+            readset.release_status_timestamp = new_release_status_timestamp
+            readset.released_by = released_by
+        readset.save()
+        if new_release_status == ReleaseStatus.RELEASED:
+            readsets_released.append(readset)
+        elif previous_status == ReleaseStatus.RELEASED:
+            readsets_recalled.append(readset)
+    return readsets_released, readsets_recalled, is_reset
 
 def set_dataset_release_status(dataset_id: int, readsets_release_status: dict[str, ReleaseStatus], released_by: User):
     """
@@ -325,11 +330,6 @@ def set_dataset_release_status(dataset_id: int, readsets_release_status: dict[st
     Returns:
         A tuple of the count of release status set, errors and warnings
     """
-    count_status = 0
-    released_count = 0
-    readsets_released = []
-    readsets_recalled = []
-    is_status_reset = False
     dataset_obj = None
     errors = []
     warnings = []
@@ -357,16 +357,10 @@ def set_dataset_release_status(dataset_id: int, readsets_release_status: dict[st
 
         try:
             release_status_timestamp = timezone.now()
-            for readset in readsets:
-                release_status = readsets_release_status[str(readset.id)]
-                is_released, is_recalled, is_reset = _update_readset_release_status(readset, release_status, release_status_timestamp, released_by)
-                is_status_reset = is_status_reset or is_reset
-                if is_released:
-                    readsets_released.append(readset)
-                    released_count += 1
-                elif is_recalled:
-                    readsets_recalled.append(readset)
-                count_status += 1
+            readset_status_pairs = [(readset, readsets_release_status[str(readset.id)]) for readset in readsets]
+            readsets_released, readsets_recalled, is_status_reset = _update_readsets_release_status(readset_status_pairs, release_status_timestamp, released_by)
+            released_count = len(readsets_released)
+            count_status = len(readset_status_pairs)
         except Exception as e:
             errors.append(f"Error updating release status: {e}")
             return None, errors, warnings
@@ -454,17 +448,9 @@ def set_datasets_release_status(dataset_ids: list[int], release_status: ReleaseS
             for dataset_id in unique_dataset_ids:
                 dataset_obj = datasets_by_id[dataset_id]
                 external_id = dataset_obj.project.parent_project.external_id
-                readsets_released: list[Readset] = []
-                readsets_recalled: list[Readset] = []
-                is_status_reset = False
-                for readset in Readset.objects.filter(dataset=dataset_obj):
-                    is_released, is_recalled, is_reset = _update_readset_release_status(readset, release_status, release_status_timestamp, released_by)
-                    is_status_reset = is_status_reset or is_reset
-                    if is_released:
-                        readsets_released.append(readset)
-                    elif is_recalled:
-                        readsets_recalled.append(readset)
-                    counts_by_dataset[dataset_id] = counts_by_dataset.get(dataset_id, 0) + 1
+                readsets = list(Readset.objects.filter(dataset=dataset_obj))
+                readsets_released, readsets_recalled, is_status_reset = _update_readsets_release_status([(readset, release_status) for readset in readsets], release_status_timestamp, released_by)
+                counts_by_dataset[dataset_id] = len(readsets)
                 if is_status_reset:
                     create_archived_comment_for_model(Dataset, dataset_id, AUTOMATED_COMMENT_DATASET_RELEASE_REVOKED())
                 else:
