@@ -1,15 +1,20 @@
+import datetime
 import json
-from os import path, rename
+from os import path, rename, remove
 from decimal import Decimal
+from collections import defaultdict
+from collections.abc import Iterable
 
 from django.core.exceptions import ValidationError
 from django.utils import timezone
 from django.contrib.auth.models import User
+from django.db import transaction
 
 from typing import List, Tuple, Union, TypedDict, NotRequired
 
 from fms_core.models.experiment_run import ExperimentRun
 from fms_core.models.project import Project
+from fms_core.models.parent_project import ParentProject
 from fms_core.models.dataset_file import DatasetFile
 from fms_core.models.dataset import Dataset
 from fms_core.models.readset import Readset
@@ -23,6 +28,7 @@ from fms_core.schema_validators import RUN_PROCESSING_VALIDATOR
 from fms.settings import VALIDATED_FILES_OUTPUT_PATH, RELEASED_FILES_OUTPUT_PATH
 from fms_core.utils import make_timestamped_filename
 
+from fms_core.services.id_generator import get_unique_id
 from fms_core.services.readset import create_readset
 from fms_core.services.metric import create_metrics_from_run_validation_data
 from fms_core.services.sample_identity import create_sample_identity_matches
@@ -43,7 +49,7 @@ def create_dataset(project_id: int,
     """
     Create a new dataset and return it. If an dataset exists already with the same natural key (project_id, experiment_run_id and lane),
     two options exist.
-    Option replace (replace=True): the existing dataset is returned, but the connected datasetfiles are deleted (in order to recreate them). 
+    Option replace (replace=True): the existing dataset is returned, but the connected datasetfiles are deleted (in order to recreate them).
     Option ignore (replace=False): the existing dataset is returned.
 
     Args:
@@ -55,7 +61,7 @@ def create_dataset(project_id: int,
         `replace`: option to replace the files when a dataset is resubmitted (choices : False (default), True).
 
     Returns:
-        Tuple containing the created Dataset, the error messages and the warning messages. 
+        Tuple containing the created Dataset, the error messages and the warning messages.
     """
     dataset = None
     errors = []
@@ -153,13 +159,13 @@ def create_dataset_file(readset: Readset,
 
     if not isinstance(readset, Readset):
         errors.append(f"Dataset file creation requires a valid readset instance.")
-    
+
     if not file_path:
         errors.append(f"Missing file path for dataset file.")
-    
+
     if not size:
         errors.append(f"Missing size for dataset file.")
-        
+
     if errors:
         return dataset_file, errors, warnings
 
@@ -181,7 +187,7 @@ def set_experiment_run_lane_validation_status(experiment_run_id: int, lane: int,
         `lane`: The integer that describe the lane being validated.
         `validation_status`: The validation status of the readset (choices : Available - 0 (default), Passed - 1, Failed - 2).
         `validated_by`: The user that set the validation status of the readset.
-    
+
     Returns:
         A tuple of the count of validation status set, errors and warnings
     """
@@ -204,7 +210,7 @@ def set_experiment_run_lane_validation_status(experiment_run_id: int, lane: int,
             count_status += count_for_current_dataset
             errors.extend(dataset_errors)
             warnings.extend(dataset_warnings)
-        
+
     else: # Error returns None, while a non-existant run name or lane will return 0.
         return None, errors, warnings
 
@@ -218,7 +224,7 @@ def set_dataset_validation_status(dataset_obj: Dataset, validation_status: Valid
         `dataset_obj`: Freezeman Dataset Object.
         `validation_status`: The validation status of the readset (choices : Available - 0 (default), Passed - 1, Failed - 2).
         `validated_by`: The user that set the validation status of the readset.
-    
+
     Returns:
         A tuple of the count of validation status set, errors and warnings
     """
@@ -250,7 +256,7 @@ def set_dataset_validation_status(dataset_obj: Dataset, validation_status: Valid
                                                                     is_validation_revocation=is_status_revocation)
         errors.extend(errors_file)
         warnings.extend(warnings_file)
-    
+
     return count_status, errors, warnings
 
 def get_experiment_run_lane_validation_status(experiment_run_id: int, lane: int):
@@ -260,7 +266,7 @@ def get_experiment_run_lane_validation_status(experiment_run_id: int, lane: int)
     Args:
         `experiment_run_id`: Freezeman run id.
         `lane`: The integer that describe the lane.
-    
+
     Returns:
         A tuple with the validation status, errors and warnings
     """
@@ -280,103 +286,279 @@ def get_experiment_run_lane_validation_status(experiment_run_id: int, lane: int)
 
     return validation_status, errors, warnings
 
-def set_dataset_release_status(dataset_id: int, readsets_release_status: dict[str, ReleaseStatus], released_by: User):
+def _update_readsets_release_status(readsets_release_status: list[tuple[Readset, ReleaseStatus]], new_release_status_timestamp: datetime.datetime, released_by: User) -> tuple[list[Readset], list[Readset], bool]:
     """
-    Set release_status for readsets of the given dataset.
+    Set the release status of each given readset and save it.
 
     Args:
-        `dataset_id`: Freezeman Dataset ID.
-        `readsets_release_status`: dictionary mapping readset id to a valid release status (choices : Available - 0 (default), Released - 1, Blocked - 2).
-        `released_by`: The user that set the release status.
-    
-    Returns:
-        A tuple of the count of release status set, errors and warnings
-    """
-    count_status = 0
-    released_count = 0
-    readsets_released = []
-    readsets_recalled = []
-    is_status_reset = False
-    dataset_obj = None
-    errors = []
-    warnings = []
+        `readsets_release_status`: List of pairs of a readset to update and its new release status (choices : Available - 0, Released - 1, Blocked - 2).
+        `new_release_status_timestamp`: Timestamp to store when the status is not Available.
+        `released_by`: The user that sets the release status.
 
-    if dataset_id is None:
-        errors.append(f"Missing dataset id.")
-    if any([id for id, status in readsets_release_status.items() if status not in ReleaseStatus.values]):
+    Returns:
+        A tuple of the released readsets, the recalled readsets (they were released and are not anymore), and True if a readset is reset to available.
+    """
+    readsets_released: list[Readset] = []
+    readsets_recalled: list[Readset] = []
+    is_reset = False
+    for readset, new_release_status in readsets_release_status:
+        previous_status = readset.release_status
+        readset.release_status = new_release_status
+        if new_release_status == ReleaseStatus.AVAILABLE:
+            readset.release_status_timestamp = None
+            readset.released_by = None
+            is_reset = True
+        else:
+            readset.release_status_timestamp = new_release_status_timestamp
+            readset.released_by = released_by
+        readset.save()
+        if new_release_status == ReleaseStatus.RELEASED:
+            readsets_released.append(readset)
+        elif previous_status == ReleaseStatus.RELEASED:
+            readsets_recalled.append(readset)
+    return readsets_released, readsets_recalled, is_reset
+
+def set_datasets_release_status(readsets_release_status_by_dataset: dict[int, dict[int, ReleaseStatus]], released_by: User) -> tuple[dict[int, int] | None, list[str], list[str]]:
+    """
+    Set the release status of the given readsets of each given dataset, and write one released and one recalled trigger file for each Hercules project.
+    The action is all-or-nothing: a single invalid dataset refuses the whole request and nothing changes.
+
+    Args:
+        `readsets_release_status_by_dataset`: Dictionary of Freezeman Dataset ID to a dictionary of readset ID to its new release status
+                                              (choices : Available - 0, Released - 1, Blocked - 2). Available is reserved to staff users.
+                                              After the change, the readsets of a dataset must be all Available or all not Available.
+        `released_by`: The user that sets the release status.
+
+    Returns:
+        A tuple of the dictionary of changed readset counts by dataset id, errors and warnings. The counts are None when there are errors.
+    """
+    counts_by_dataset: dict[int, int] = {}
+    errors: list[str] = []
+    warnings: list[str] = []
+
+    requested_statuses = [status for readsets_status in readsets_release_status_by_dataset.values() for status in readsets_status.values()]
+    if not readsets_release_status_by_dataset:
+        errors.append(f"Missing dataset ids.")
+    if any(status not in ReleaseStatus.values for status in requested_statuses):
         errors.append(f"The release status can only be {' or '.join([f'{value} ({name})' for value, name in ReleaseStatus.choices])}.")
     if released_by is None or not isinstance(released_by, User):
         errors.append(f"Missing released_by.")
-
-    if not errors:
-        try:
-            dataset_obj = Dataset.objects.get(id=dataset_id)
-        except Exception as e:
-            errors.append(f"Failed to get Dataset {dataset_id}.")
-            return None, errors, warnings # no good outcome to be expected.
-
-        if dataset_obj.project.parent_project is None:
-            errors.append(f"Cannot set release status for Dataset {dataset_id} because project {dataset_obj.project.name} is missing an external project id.")
-            return None, errors, warnings
-
-        readset_ids = [int(i) for i in readsets_release_status.keys()]
-        readsets = Readset.objects.filter(dataset=dataset_id, id__in=readset_ids)
-
-        try:
-            release_status_timestamp = timezone.now()
-            for readset in readsets:
-                release_status = readsets_release_status[str(readset.id)]
-                previous_status = readset.release_status
-                readset.release_status = release_status
-                if release_status == ReleaseStatus.AVAILABLE:
-                    readset.release_status_timestamp = None
-                    readset.released_by = None
-                    is_status_reset = True
-                else:
-                    readset.release_status_timestamp = release_status_timestamp
-                    readset.released_by = released_by
-                readset.save()
-                is_status_revocation = release_status != ReleaseStatus.RELEASED and previous_status == ReleaseStatus.RELEASED
-                if release_status == ReleaseStatus.RELEASED:
-                    readsets_released.append(readset)
-                    released_count += 1
-                elif is_status_revocation:
-                    readsets_recalled.append(readset)
-                count_status += 1
-        except Exception as e:
-            errors.append(f"Error updating release status: {e}")
-            return None, errors, warnings
-
-        # Validate that all release status are set (released or blocked) at once.
-        readsets = list(Readset.objects.filter(dataset=dataset_id).all())
-        readset_count = len(readsets)
-        unset_count = len([readset.id for readset in readsets if readset.release_status==ReleaseStatus.AVAILABLE])
-        if unset_count > 0 and unset_count < readset_count:
-            errors.append(f"Cannot set only a subset of a dataset readsets status.")
-            return None, errors, warnings
-
-        if is_status_reset: # All readsets from a dataset should be set to available together
-            create_archived_comment_for_model(Dataset, dataset_id, AUTOMATED_COMMENT_DATASET_RELEASE_REVOKED())
-        else: # Some readsets are released and some are blocked
-            create_archived_comment_for_model(Dataset, dataset_id, AUTOMATED_COMMENT_DATASET_RELEASED(released_count, len(readset_ids) - released_count))
-        
-        # each status submission may include released (released readset that were blocked initially or never released) and recalled (blocked readsets that were released initially)
-        _, errors_trigger, warnings_trigger = create_release_info_file(dataset_obj, readsets_released, released_by, is_release_revocation=False)
-        errors.extend(errors_trigger)
-        warnings.extend(warnings_trigger)
-        _, errors_recall, warnings_recall = create_release_info_file(dataset_obj, readsets_recalled, released_by, is_release_revocation=True)
-        errors.extend(errors_recall)
-        warnings.extend(warnings_recall)
-    else: # Error returns None, while a non-existant dataset will return 0.
+    elif ReleaseStatus.AVAILABLE in requested_statuses and not released_by.is_staff:
+        errors.append(f"Only a staff user can reset the release status.")
+    if errors:
         return None, errors, warnings
 
-    
-    return count_status, errors, warnings
+    dataset_ids = list(readsets_release_status_by_dataset.keys())
+    datasets_by_id = {dataset.id: dataset for dataset in Dataset.objects.filter(id__in=dataset_ids).select_related("project__parent_project", "experiment_run")}
+    readsets_by_dataset: dict[int, list[Readset]] = defaultdict(list)
+    for readset in Readset.objects.filter(dataset__in=dataset_ids):
+        readsets_by_dataset[readset.dataset_id].append(readset)
+    for dataset_id, readsets_status in readsets_release_status_by_dataset.items():
+        dataset_obj = datasets_by_id.get(dataset_id)
+        if dataset_obj is None:
+            errors.append(f"Failed to get Dataset {dataset_id}.")
+            continue
+        if dataset_obj.project.parent_project is None:
+            errors.append(f"Cannot set release status for Dataset {dataset_id} because project {dataset_obj.project.name} is missing an external project id.")
+            continue
+        readsets = readsets_by_dataset[dataset_id]
+        unknown_readset_ids = set(readsets_status.keys()) - {readset.id for readset in readsets}
+        if unknown_readset_ids:
+            errors.append(f"Readset {', '.join(str(readset_id) for readset_id in sorted(unknown_readset_ids))} is not in Dataset {dataset_id}.")
+            continue
+        if any(readset.validation_status == ValidationStatus.AVAILABLE for readset in readsets):
+            errors.append(f"Cannot set release status for Dataset {dataset_id} because its lane is not validated.")
+        final_statuses = [readsets_status.get(readset.id, readset.release_status) for readset in readsets]
+        available_count = sum(status == ReleaseStatus.AVAILABLE for status in final_statuses)
+        if 0 < available_count < len(final_statuses):
+            errors.append(f"Cannot set only a subset of the readsets status of Dataset {dataset_id}.")
+    if errors:
+        return None, errors, warnings
+
+    try:
+        with transaction.atomic():
+            release_status_timestamp = timezone.now()
+            released_by_project: defaultdict[str, list[tuple[Dataset, list[Readset]]]] = defaultdict(list)
+            recalled_by_project: defaultdict[str, list[tuple[Dataset, list[Readset]]]] = defaultdict(list)
+            for dataset_id, readsets_status in readsets_release_status_by_dataset.items():
+                dataset_obj = datasets_by_id[dataset_id]
+                external_id = dataset_obj.project.parent_project.external_id
+                readset_status_pairs = [(readset, readsets_status[readset.id]) for readset in readsets_by_dataset[dataset_id] if readset.id in readsets_status]
+                counts_by_dataset[dataset_id] = len(readset_status_pairs)
+                if not readset_status_pairs:
+                    continue
+                readsets_released, readsets_recalled, is_status_reset = _update_readsets_release_status(readset_status_pairs, release_status_timestamp, released_by)
+                if is_status_reset:
+                    create_archived_comment_for_model(Dataset, dataset_id, AUTOMATED_COMMENT_DATASET_RELEASE_REVOKED())
+                else:
+                    create_archived_comment_for_model(Dataset, dataset_id, AUTOMATED_COMMENT_DATASET_RELEASED(len(readsets_released), len(readset_status_pairs) - len(readsets_released)))
+                if readsets_released:
+                    released_by_project[external_id].append((dataset_obj, readsets_released))
+                if readsets_recalled:
+                    recalled_by_project[external_id].append((dataset_obj, readsets_recalled))
+
+            # Stage all the trigger files before moving any of them in place, to keep small the window where a failure leaves a file behind.
+            files_to_write: list[tuple[str, _TriggerFileContent]] = []
+            for is_release_revocation, datasets_by_project in ((False, released_by_project), (True, recalled_by_project)):
+                for datasets_readsets in datasets_by_project.values():
+                    file_path, data, errors_file, warnings_file = _build_release_info(datasets_readsets, released_by, is_release_revocation)
+                    errors.extend(errors_file)
+                    warnings.extend(warnings_file)
+                    if file_path is not None and data is not None:
+                        files_to_write.append((file_path, data))
+            if errors:
+                raise _TriggerFileError("; ".join(errors))
+            _write_trigger_files(files_to_write)
+    except Exception as err:
+        # The database changes are rolled back with the exit of the atomic block.
+        return None, [str(err)], warnings
+
+    return counts_by_dataset, errors, warnings
+
+def set_all_readsets_release_status(dataset_ids: list[int], release_status: ReleaseStatus, released_by: User) -> tuple[dict[int, int] | None, list[str], list[str]]:
+    """
+    Set the same release status for all the readsets of each given dataset. See `set_datasets_release_status` for the rules and the trigger files.
+
+    Args:
+        `dataset_ids`: List of Freezeman Dataset IDs.
+        `release_status`: Release status given to all readsets (choices : Available - 0, Released - 1, Blocked - 2). Available is reserved to staff users.
+        `released_by`: The user that sets the release status.
+
+    Returns:
+        A tuple of the dictionary of readset counts by dataset id, errors and warnings. The counts are None when there are errors.
+    """
+    if not dataset_ids:
+        return None, [f"Missing dataset ids."], []
+
+    unique_dataset_ids = list(dict.fromkeys(dataset_ids)) # remove duplicates from a list while preserving the original order
+    readset_ids_by_dataset: dict[int, list[int]] = {dataset_id: [] for dataset_id in unique_dataset_ids}
+    for readset_id, dataset_id in Readset.objects.filter(dataset__in=unique_dataset_ids).values_list("id", "dataset_id"):
+        readset_ids_by_dataset[dataset_id].append(readset_id)
+    existing_dataset_ids = set(Dataset.objects.filter(id__in=unique_dataset_ids).values_list("id", flat=True))
+    # A missing dataset is reported by set_datasets_release_status.
+    errors = [f"Cannot set release status for Dataset {dataset_id} because it has no readset."
+              for dataset_id, readset_ids in readset_ids_by_dataset.items() if dataset_id in existing_dataset_ids and not readset_ids]
+    if errors:
+        return None, errors, []
+
+    return set_datasets_release_status({dataset_id: {readset_id: release_status for readset_id in readset_ids}
+                                        for dataset_id, readset_ids in readset_ids_by_dataset.items()}, released_by)
+
+class _TriggerFileError(Exception):
+    """Raised when a trigger file cannot be created."""
+
+class _TriggerDatasetFileEntry(TypedDict):
+    readset_id: int
+    filepath: str
+
+class _TriggerDatasetEntry(TypedDict):
+    project_name: str
+    run_id: int
+    run_name: str
+    dataset_id: int
+    lane: int
+    files: dict[int, _TriggerDatasetFileEntry]
+
+class _TriggerFileContent(TypedDict):
+    data_release_action: str
+    timestamp: str
+    external_project_id: str
+    project_principal_investigator: str
+    project_requestor_email: str
+    action_user_email: str
+    datasets: list[_TriggerDatasetEntry]
+
+def _make_trigger_file_name(action: str, external_project_id: str) -> tuple[str, str]:
+    """
+    Make the name of a trigger file: <action>_<external_project_id>_<timestamp>_<id>.json.
+    The id comes from get_unique_id(), so two files of the same project in the same second do not collide.
+
+    Args:
+        `action`: Value of data_release_action (validated, invalidated, released or recalled).
+        `external_project_id`: Hercules project id.
+
+    Returns:
+        A tuple of the file name and the timestamp in isoformat.
+    """
+    timestamped_name, timestamp = make_timestamped_filename(f"{action}_{external_project_id}.json")
+    name, extension = path.splitext(timestamped_name)
+    return f"{name}_{get_unique_id()}{extension}", timestamp
+
+def _get_trigger_project_data(action: str, timestamp: str, parent_project: ParentProject, user_obj: User) -> _TriggerFileContent:
+    """
+    Make the project level keys shared by the four kinds of trigger files.
+
+    Args:
+        `action`: Value of data_release_action.
+        `timestamp`: Timestamp in isoformat.
+        `parent_project`: Hercules project of all the datasets of the file.
+        `user_obj`: User that does the action.
+
+    Returns:
+        The dictionary of the keys of the file, with an empty list of datasets.
+    """
+    return {"data_release_action": action,
+            "timestamp": timestamp,
+            "external_project_id": parent_project.external_id,
+            "project_principal_investigator": parent_project.principal_investigator,
+            "project_requestor_email": parent_project.requestor_email,
+            "action_user_email": user_obj.email,
+            "datasets": []}
+
+def _get_trigger_dataset_entry(dataset_obj: Dataset, dataset_files: Iterable[DatasetFile]) -> _TriggerDatasetEntry:
+    """
+    Make the entry of one dataset in the datasets list of a trigger file.
+
+    Args:
+        `dataset_obj`: Dataset of the entry.
+        `dataset_files`: Dataset files to list in the entry.
+
+    Returns:
+        The dictionary of the dataset entry.
+    """
+    return {"project_name": dataset_obj.project.name,
+            "run_id": dataset_obj.experiment_run.id,
+            "run_name": dataset_obj.experiment_run.name,
+            "dataset_id": dataset_obj.id,
+            "lane": dataset_obj.lane,
+            "files": {dataset_file.id: {"readset_id": dataset_file.readset.id, "filepath": dataset_file.file_path} for dataset_file in dataset_files}}
+
+def _write_trigger_files(files: list[tuple[str, _TriggerFileContent]]):
+    """
+    Write trigger files. All the .tmp files are written first, then all of them are renamed to their final name,
+    because the consumer reacts to the rename.
+
+    Args:
+        `files`: List of tuples of the final file path and the content of the file.
+
+    Raises:
+        `_TriggerFileError`: A file could not be written or moved. The remaining .tmp files are removed. A file that was already moved stays in place.
+    """
+    tmp_file_paths = []
+    try:
+        for file_path, data in files:
+            tmp_file_path = f"{file_path}.tmp"
+            with open(tmp_file_path, "x") as fp: # "x" is a guard against an existing file
+                tmp_file_paths.append(tmp_file_path)
+                fp.write(json.dumps(data, indent=4))
+    except Exception as err:
+        for tmp_file_path in tmp_file_paths:
+            if path.exists(tmp_file_path):
+                remove(tmp_file_path)
+        raise _TriggerFileError(f"Failed to create trigger file. Error : {str(err)}.") from err
+    try:
+        for (file_path, _), tmp_file_path in zip(files, tmp_file_paths):
+            rename(src=tmp_file_path, dst=file_path)
+    except Exception as err:
+        for tmp_file_path in tmp_file_paths:
+            if path.exists(tmp_file_path):
+                remove(tmp_file_path)
+        raise _TriggerFileError(f"Failed to create trigger file. Error : {str(err)}.") from err
 
 def create_validation_info_file(dataset_obj: Dataset, validator_obj: User, is_validation_revocation: bool = False):
     """
     Once a dataset gets validated, creates a file that lists the deliverables to be transfered to the data delivery location.
-    
+
     Args:
         `dataset_obj`: Dataset that has passed validation.
         `validator_obj`: User doing the validation (Presumably a lab tech).
@@ -396,125 +578,75 @@ def create_validation_info_file(dataset_obj: Dataset, validator_obj: User, is_va
         errors.append(f"create_validation_info_file requires a valid dataset object.")
         return None, errors, warnings
 
-
-    external_project_id = dataset_obj.project.parent_project and dataset_obj.project.parent_project.external_id
-    if not external_project_id:
+    parent_project = dataset_obj.project.parent_project
+    if not parent_project or not parent_project.external_id:
         errors.append(f"Cannot create validation info file for Dataset {dataset_obj.id} because its project is missing an external project id.")
         return None, errors, warnings
 
-    dataset_id = str(dataset_obj.id)
-    project_principal_investigator = dataset_obj.project.parent_project and dataset_obj.project.parent_project.principal_investigator
-    project_requestor_email = dataset_obj.project.parent_project and dataset_obj.project.parent_project.requestor_email
-    lane = str(dataset_obj.lane)
-
-    filename, timestamp = make_timestamped_filename(file_prefix[is_validation_revocation] + "_" + external_project_id + "_" + dataset_id + "_" + lane + ".json")
+    action = file_prefix[is_validation_revocation]
+    filename, timestamp = _make_trigger_file_name(action, parent_project.external_id)
     file_path = path.join(VALIDATED_FILES_OUTPUT_PATH, filename)
-    validated_data = {"data_release_action": file_prefix[is_validation_revocation],
-                      "timestamp": timestamp,
-                      "external_project_id": external_project_id,
-                      "project_name": dataset_obj.project.name,
-                      "project_principal_investigator": project_principal_investigator,
-                      "project_requestor_email": project_requestor_email,
-                      "run_id": dataset_obj.experiment_run.id,
-                      "run_name": dataset_obj.experiment_run.name,
-                      "dataset_id": dataset_obj.id,
-                      "lane": dataset_obj.lane,
-                      "action_user_email": validator_obj.email,
-                      "files": {}}
-    dataset_files = DatasetFile.objects.filter(readset__dataset=dataset_obj)
-
-    for dataset_file in dataset_files:
-        file_definition = {"readset_id": dataset_file.readset.id, "filepath": dataset_file.file_path}
-        validated_data["files"][dataset_file.id] = file_definition
+    validated_data = _get_trigger_project_data(action, timestamp, parent_project, validator_obj)
+    dataset_files = DatasetFile.objects.filter(readset__dataset=dataset_obj).select_related("readset")
+    validated_data["datasets"].append(_get_trigger_dataset_entry(dataset_obj, dataset_files))
     try:
-        # Create file with .tmp extension if it doesn't already exist
-        tmp_file_path = f"{file_path}.tmp"
-        with open(tmp_file_path, "x") as fp:
-            fp.write(json.dumps(validated_data, indent=4))    
-        # move file to final destination
-        rename(src=tmp_file_path, dst=file_path)
-    except Exception as err:
+        _write_trigger_files([(file_path, validated_data)])
+    except _TriggerFileError as err:
         file_path = None
-        errors.append(f"Failed to create validation file trigger for Dataset {dataset_obj.id}. Error : {str(err)}.")
+        errors.append(f"Failed to create validation file trigger for Dataset {dataset_obj.id}. Error : {str(err)}")
 
     return file_path, errors, warnings
 
-def create_release_info_file(dataset_obj: Dataset, readsets_obj: List[Readset], releaser_obj: User, is_release_revocation: bool = False):
+def _build_release_info(datasets_readsets: list[tuple[Dataset, list[Readset]]], releaser_obj: User, is_release_revocation: bool = False) -> tuple[str | None, _TriggerFileContent | None, list[str], list[str]]:
     """
-    Once readsets in a dataset gets released, creates a file that lists the deliverables to be made available to the client.
-    
+    Build the path and the content of a release trigger file, without writing it.
+
     Args:
-        `dataset_obj`: Dataset that has data being released.
-        `readsets_obj`: List of readsets that have their deliverable files ready for release to the client.
+        `datasets_readsets`: List of tuples of a dataset and the list of its readsets to release or recall. The datasets must belong to a single Hercules project.
         `releaser_obj`: User that is releasing the data (presumably the PM).
-        `is_release_revocation`: Boolean indicating the list created need to revert a previous release on a subset of files. Defaults to False.
+        `is_release_revocation`: Boolean indicating the file reverts a previous release. Defaults to False.
 
     Returns:
-        Tuple with the following content:
-        `file_path`: File path to the json in case of success otherwise None.
-        `errors`: Errors generated during the processing.
-        `warnings`: Warnings generated during the processing.
+        Tuple with the file path (None if there is nothing to write), the content, the errors and the warnings.
     """
-    errors = []
-    warnings = []
+    errors: list[str] = []
+    warnings: list[str] = []
     file_prefix = ["released", "recalled"]
 
-    if not isinstance(dataset_obj, Dataset):
-        errors.append(f"create_release_info_file requires a valid dataset object.")
-        return None, errors, warnings
-
-    if not readsets_obj:
+    datasets_readsets = [(dataset_obj, readsets_obj) for dataset_obj, readsets_obj in datasets_readsets if readsets_obj]
+    if not datasets_readsets:
         warnings.append(f"No dataset files listed.")
-        return None, errors, warnings
+        return None, None, errors, warnings
 
-    external_project_id = dataset_obj.project.parent_project and dataset_obj.project.parent_project.external_id
-    if not external_project_id:
-        errors.append(f"Cannot create release info file for Dataset {dataset_obj.id} because its project is missing an external project id.")
-        return None, errors, warnings
+    if not all(isinstance(dataset_obj, Dataset) for dataset_obj, _ in datasets_readsets):
+        errors.append(f"_build_release_info requires valid dataset objects.")
+        return None, None, errors, warnings
 
-    dataset_id = str(dataset_obj.id)
-    project_principal_investigator = dataset_obj.project.parent_project and dataset_obj.project.parent_project.principal_investigator
-    project_requestor_email = dataset_obj.project.parent_project and dataset_obj.project.parent_project.requestor_email
-    lane = str(dataset_obj.lane)
+    parent_projects = {dataset_obj.project.parent_project and dataset_obj.project.parent_project.external_id for dataset_obj, _ in datasets_readsets}
+    if None in parent_projects or "" in parent_projects:
+        missing_ids = [str(dataset_obj.id) for dataset_obj, _ in datasets_readsets if not dataset_obj.project.parent_project or not dataset_obj.project.parent_project.external_id]
+        errors.append(f"Cannot create release info file for Dataset {', '.join(missing_ids)} because its project is missing an external project id.")
+        return None, None, errors, warnings
+    if len(parent_projects) > 1:
+        errors.append(f"Cannot create a release info file for more than one external project id ({', '.join(sorted(parent_projects))}).")
+        return None, None, errors, warnings
 
-    filename, timestamp = make_timestamped_filename(file_prefix[is_release_revocation] + "_" + external_project_id + "_" + dataset_id + "_" + lane + ".json")
+    parent_project = datasets_readsets[0][0].project.parent_project
+    action = file_prefix[is_release_revocation]
+    filename, timestamp = _make_trigger_file_name(action, parent_project.external_id)
     file_path = path.join(RELEASED_FILES_OUTPUT_PATH, filename)
-    released_data = {"data_release_action": file_prefix[is_release_revocation],
-                     "timestamp": timestamp,
-                     "external_project_id": external_project_id,
-                     "project_name": dataset_obj.project.name,
-                     "project_principal_investigator": project_principal_investigator,
-                     "project_requestor_email": project_requestor_email,
-                     "run_id": dataset_obj.experiment_run.id,
-                     "run_name": dataset_obj.experiment_run.name,
-                     "dataset_id": dataset_obj.id,
-                     "lane": dataset_obj.lane,
-                     "action_user_email": releaser_obj.email,
-                     "files": {}}
-    dataset_files = DatasetFile.objects.filter(readset__in=readsets_obj)
+    released_data = _get_trigger_project_data(action, timestamp, parent_project, releaser_obj)
+    for dataset_obj, readsets_obj in datasets_readsets:
+        dataset_files = DatasetFile.objects.filter(readset__in=readsets_obj).select_related("readset")
+        released_data["datasets"].append(_get_trigger_dataset_entry(dataset_obj, dataset_files))
+    return file_path, released_data, errors, warnings
 
-    for dataset_file in dataset_files:
-        file_definition = {"readset_id": dataset_file.readset.id, "filepath": dataset_file.file_path}
-        released_data["files"][dataset_file.id] = file_definition
-    try:
-        # Create file with .tmp extension if it doesn't already exist
-        tmp_file_path = f"{file_path}.tmp"
-        with open(tmp_file_path, "x") as fp:
-            fp.write(json.dumps(released_data, indent=4))
-        # move file to final destination
-        rename(src=tmp_file_path, dst=file_path)
-    except Exception as err:
-        file_path = None
-        errors.append(f"Failed to create release file trigger for Dataset {dataset_obj.id}. Error : {str(err)}.")
-
-    return file_path, errors, warnings    
-    
 def ingest_run_validation_report(report_json, submitter_obj: User):
     """
     Ingest information from a json formated report submitted at the end of the run processing.
     The information provided pertaining to the data delivery (FASTQ and BAM file path)
     and run validation (metrics tied to the run) are stored in freezeman.
-    
+
     Args:
         `report_json`: Content of the report in a valid json format.
         `submitter_obj`: User that is submitting the report_json.
@@ -568,7 +700,7 @@ def ingest_run_validation_report(report_json, submitter_obj: User):
             except Project.DoesNotExist as err:
                 errors.append(f"Submitted project id {project_id} does not exist.")
                 return (datasets, dataset_files, errors, warnings)
-            
+
             dataset_key = (project_id, experiment_run_id, lane)
             if dataset_key not in datasets:
                 dataset, errors, warnings = create_dataset(project_id=project_id,
@@ -639,7 +771,7 @@ def ingest_run_validation_report(report_json, submitter_obj: User):
                         other_matching_site_ratio = other_match_values["percent_match"]
                         other_compared_sites = other_match_values["n_sites"]
                         matches_by_biosample_id[other_biosample_id] = {"matching_site_ratio": (Decimal(str(other_matching_site_ratio))/100).quantize(Decimal("0.00001")), "compared_sites": other_compared_sites}
-                        
+
                 errors_matches, warnings_matches = create_sample_identity_matches(tested_identity=tested_identity,
                                                                                   matches_by_biosample_id=matches_by_biosample_id,
                                                                                   readset_obj=readset_obj)
@@ -652,7 +784,7 @@ def ingest_run_validation_report(report_json, submitter_obj: User):
                 else:
                     pass # This is the expected result. No match is to be expected from sample without identity.
         for dataset_id in dataset_missing_identity_info: # write missing identity match warnings to the archived comments.
-            create_archived_comment_for_model(Dataset, dataset_id, AUTOMATED_COMMENT_DATASET_MISSING_IDENTITY_MATCH_INFO())                    
+            create_archived_comment_for_model(Dataset, dataset_id, AUTOMATED_COMMENT_DATASET_MISSING_IDENTITY_MATCH_INFO())
 
     else:
         errors.append("Experiment run ID missing.")

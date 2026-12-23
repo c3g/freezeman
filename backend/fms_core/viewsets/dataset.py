@@ -58,20 +58,35 @@ class DatasetViewSet(viewsets.ModelViewSet):
         else:
             return Response(self.get_serializer(datasets.values(), many=True).data)
 
-    @transaction.atomic
     @action(detail=True, methods=["patch"])
     def set_release_status(self, request, pk):
-        readsets_release_status: dict[str, ReleaseStatus] = request.data
-        released_count, errors, _ = service.set_dataset_release_status(pk, readsets_release_status, request.user)
-        if errors:
+        """Set the release status of some readsets of one dataset. The service has its own transaction, so a trigger file failure rolls back the status changes."""
+        try:
+            dataset_id = int(pk)
+            readsets_release_status: dict[int, ReleaseStatus] = {int(readset_id): status for readset_id, status in request.data.items()}
+        except (AttributeError, TypeError, ValueError):
+            return HttpResponseBadRequest("Dataset and readset ids must be integers.")
+        counts_by_dataset, errors, _ = service.set_datasets_release_status({dataset_id: readsets_release_status}, request.user)
+        if errors or counts_by_dataset is None:
             response = HttpResponseServerError(errors)
-            transaction.set_rollback(True)
-        elif released_count == 0:
+        elif counts_by_dataset[dataset_id] == 0:
             response = Response("No release status was set.")
         else:
             response = Response("Release status set successfully.")
         return response
     
+    @action(detail=False, methods=["post"])
+    def set_release_status_batch(self, request):
+        """Set the same release status on all readsets of many datasets. The service has its own transaction, so a trigger file failure rolls back the status changes."""
+        dataset_ids = request.data.get("dataset_ids")
+        release_status = request.data.get("release_status")
+        if not isinstance(dataset_ids, list) or not all(isinstance(dataset_id, int) for dataset_id in dataset_ids):
+            return Response({"errors": ["dataset_ids must be a list of integers."]}, status=400)
+        counts_by_dataset, errors, warnings = service.set_all_readsets_release_status(dataset_ids, release_status, request.user)
+        if errors:
+            return Response({"errors": errors, "warnings": warnings}, status=400)
+        return Response({"counts": counts_by_dataset, "warnings": warnings})
+
     @action(detail=True, methods=["post"])
     def add_archived_comment(self, request, pk):
         data = request.data

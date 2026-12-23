@@ -85,9 +85,8 @@ const ReadsetsListContent = ({
   const laneValidated =
     laneValidationStatus === ValidationStatus.PASSED ||
     laneValidationStatus === ValidationStatus.FAILED
-  // admins can always update release status if the dataset is validated as long as the status is not being changed (isLoading)
-  const canUpdateReleaseStatus =
-    laneValidated && (!dataset.latest_release_update || isAdmin) && !isLoading
+  // any user can update the release status of a validated lane, also after a release, so that a project manager can recall readsets
+  const canUpdateReleaseStatus = laneValidated && !isLoading
 
   const releaseStatusManager = useReleaseStatusManager(dataset.id)
 

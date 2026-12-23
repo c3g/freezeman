@@ -102,6 +102,7 @@ export enum ValidationStatus {
 }
 export interface FMSDataset extends FMSTrackedModel {
   external_project_id: string // External (Hercules) project ID
+  external_project_name?: string | null // External (Hercules) project name
   files: FMSId[] // List of dataset file ID's
   lane: number // Flowcell lane number of dataset
   latest_release_update?: string // ?
