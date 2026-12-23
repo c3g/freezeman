@@ -425,7 +425,7 @@ def set_datasets_release_status(dataset_ids: list[int], release_status: ReleaseS
     if errors:
         return None, errors, warnings
 
-    unique_dataset_ids = list(dict.fromkeys(dataset_ids))
+    unique_dataset_ids = list(dict.fromkeys(dataset_ids)) # remove duplicates from a list while preserving the original order
     datasets_by_id = {dataset.id: dataset for dataset in Dataset.objects.filter(id__in=unique_dataset_ids).select_related("project__parent_project", "experiment_run")}
     for dataset_id in unique_dataset_ids:
         dataset_obj = datasets_by_id.get(dataset_id)
